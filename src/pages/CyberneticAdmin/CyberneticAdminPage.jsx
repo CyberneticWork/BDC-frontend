@@ -95,6 +95,13 @@ const PACK_CONFIGS = [
     summary:
       "Only the fingerprint / LiveU / Hikvision clocks you select below appear on this company’s Time Card. Set up each LiveU SenseFP with company + branch and its Branch API key in Time Card first.",
   },
+  {
+    key: "ui_search",
+    formKey: "ui_search",
+    label: "UI quick search",
+    summary:
+      "Shows a search box on the HR Dashboard so new staff can type a screen name (roster, leave, salary…) and jump straight to that page from a dropdown.",
+  },
 ];
 
 const emptyForm = {
@@ -155,6 +162,7 @@ const emptyForm = {
   holiday_calendar: false,
   approval_chain: false,
   biometric_map: false,
+  ui_search: false,
   biometric_zkteco_ids: [],
   biometric_hikvision_ids: [],
 };
@@ -338,6 +346,7 @@ export default function CyberneticAdminPage() {
       holiday_calendar: packOn(company, "holiday_calendar"),
       approval_chain: packOn(company, "approval_chain"),
       biometric_map: packOn(company, "biometric_map"),
+      ui_search: packOn(company, "ui_search"),
       biometric_zkteco_ids: (company.process_config?.biometric_map?.zkteco_device_ids || []).map(Number),
       biometric_hikvision_ids: (company.process_config?.biometric_map?.hikvision_device_ids || []).map(Number),
     });
@@ -432,6 +441,7 @@ export default function CyberneticAdminPage() {
             zkteco_device_ids: (form.biometric_zkteco_ids || []).map(Number).filter(Boolean),
             hikvision_device_ids: (form.biometric_hikvision_ids || []).map(Number).filter(Boolean),
           },
+          ui_search: { enabled: !!form.ui_search },
         },
       };
       let saved;

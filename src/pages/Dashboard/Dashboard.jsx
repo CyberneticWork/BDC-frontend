@@ -52,6 +52,8 @@ import Overtime from "@dashboard/Overtime";
 import LateEarlyApproval from "@dashboard/LateEarlyApproval";
 import TimeCardApproval from "@dashboard/TimeCardApproval";
 import TimeCardAuditReport from "@dashboard/TimeCardAuditReport";
+import UserActivityAuditReport from "@dashboard/UserActivityAuditReport";
+import UiQuickSearch from "../../components/UiQuickSearch";
 import ShiftHoursReport from "@dashboard/ShiftHoursReport";
 import MonthlyHoursReport from "@dashboard/MonthlyHoursReport";
 import ContractAttendanceReport from "@dashboard/ContractAttendanceReport";
@@ -998,6 +1000,12 @@ const Dashboard = ({ user, onLogout }) => {
             <TimeCardAuditReport defaultAction="deleted" />
           </ProtectedComponent>
         );
+      case "userActivityAuditReport":
+        return (
+          <ProtectedComponent module="userActivityAuditReport" action="view">
+            <UserActivityAuditReport />
+          </ProtectedComponent>
+        );
         {/*
       case "attendanceReport":
         return (
@@ -1494,6 +1502,7 @@ const Dashboard = ({ user, onLogout }) => {
                 </div>
               </div>
               <div className="flex items-center gap-3 sm:gap-4">
+                <UiQuickSearch onNavigate={handleSetActiveItem} />
                 <span className="hidden sm:flex text-slate-700 items-center gap-2 text-sm">
                   Welcome, <strong className="text-[var(--brand-ink)]">{user.name}</strong>
                   <span

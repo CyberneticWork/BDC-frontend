@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Bell } from "lucide-react";
 import NotificationService from "@services/NotificationService";
+import { startPushAlerts } from "../utils/pushAlerts";
 
 const NotificationBell = ({ variant = "default" }) => {
   const [notifications, setNotifications] = useState([]);
@@ -11,6 +12,7 @@ const NotificationBell = ({ variant = "default" }) => {
 
   useEffect(() => {
     let intervalId;
+    let stopAlerts;
     const fetchNotifications = async () => {
       try {
         setLoading(true);
@@ -28,8 +30,14 @@ const NotificationBell = ({ variant = "default" }) => {
     };
 
     fetchNotifications();
-    intervalId = setInterval(fetchNotifications, 60000); // Poll every minute
-    return () => clearInterval(intervalId);
+    intervalId = setInterval(fetchNotifications, 20000);
+    startPushAlerts().then((fn) => {
+      stopAlerts = fn;
+    });
+    return () => {
+      clearInterval(intervalId);
+      if (typeof stopAlerts === "function") stopAlerts();
+    };
   }, []);
 
   useEffect(() => {

@@ -199,6 +199,7 @@ const Sidebar = ({
               { id: "allowancesReport", name: "Allowances Report" },
             ],
           },
+          { id: "userActivityAuditReport", name: "User Activity Audit Report" },
         ],
       },
       {

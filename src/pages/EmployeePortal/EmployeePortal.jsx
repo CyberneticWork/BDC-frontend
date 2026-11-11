@@ -40,7 +40,6 @@ import { clearSession, getToken } from "../../services/TokenService";
 import useSessionGuard, { resetToLogin } from "../../hooks/useSessionGuard";
 import { clearUser, getUser, canUseEmployeePortal, canUseHrDesk, enterEmployeePortal, enterHrDesk } from "../../services/UserService";
 import NotificationBell from "../../components/NotificationBell";
-import NotificationService from "../../services/NotificationService";
 import { downloadPayslip, downloadPayslips } from "../../utils/payslipPdf";
 import { getMyLoans, submitLoanRequest } from "../../services/LoanService";
 
@@ -214,47 +213,11 @@ export default function EmployeePortal() {
     }
   };
 
-  const showDeviceAlert = (title, body) => {
-    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-      try {
-        new Notification(title, { body, icon: "/vite.svg" });
-      } catch {
-        /* ignore */
-      }
-    }
-    if (navigator.serviceWorker?.controller) {
-      navigator.serviceWorker.controller.postMessage({ type: "notify", title, body });
-    }
-  };
-
   const enableMobileAlerts = async () => {
     try {
-      if ("serviceWorker" in navigator) {
-        await navigator.serviceWorker.register("/sw-hr.js");
-      }
-      if (typeof Notification !== "undefined" && Notification.permission === "default") {
-        await Notification.requestPermission();
-      }
       getMyNotices().then((d) => setNotices(d.items || [])).catch(() => {});
-      const seenKey = "hr_notice_seen";
-      const poll = async () => {
-        try {
-          const list = await NotificationService.getNotifications(12);
-          const latest = list?.[0];
-          const last = Number(localStorage.getItem(seenKey) || 0);
-          if (latest?.id && Number(latest.id) > last) {
-            if (last > 0) {
-              showDeviceAlert(latest.title || "HR notice", latest.message || "");
-            }
-            localStorage.setItem(seenKey, String(latest.id));
-          }
-        } catch {
-          /* ignore */
-        }
-      };
-      poll();
-      const timer = setInterval(poll, 25000);
-      return () => clearInterval(timer);
+      const { startPushAlerts } = await import("../../utils/pushAlerts");
+      return await startPushAlerts();
     } catch {
       /* ignore */
     }
