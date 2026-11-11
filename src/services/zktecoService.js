@@ -1,8 +1,8 @@
 import axios from "@utils/axios";
 
 const zktecoService = {
-  listDevices: async () => {
-    const res = await axios.get("/zkteco/devices");
+  listDevices: async (params = {}) => {
+    const res = await axios.get("/zkteco/devices", { params });
     return res.data?.data ?? [];
   },
 

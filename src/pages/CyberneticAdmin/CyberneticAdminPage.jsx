@@ -10,6 +10,7 @@ import {
   uploadCompanyLogo,
 } from "../../services/ApiDataService";
 import {
+  fetchBiometricDevices,
   getCyberneticToken,
   loadCyberneticAdmin,
   loginCyberneticAdmin,
@@ -72,16 +73,27 @@ const EMPLOYEE_ADDON_PACKS = [
 const packOn = (company, key) =>
   !!(company?.process_config?.[key]?.enabled ?? company?.process_config?.[key] === true);
 
-const FUTURE_CONFIGS = [
+const PACK_CONFIGS = [
   {
     key: "holiday_calendar",
+    formKey: "holiday_calendar",
     label: "Holiday calendar pack",
-    summary: "Public holidays and OT holiday mapping for this company.",
+    summary:
+      "Leave Calendar holidays count as paid automatically (NoPay skipped). Employees do not need to enter leave for those days. Work on a holiday still posts Holiday OT.",
+  },
+  {
+    key: "approval_chain",
+    formKey: "approval_chain",
+    label: "Employee → Admin → Super Admin approvals",
+    summary:
+      "Leave, salary advance and similar requests require Admin approval, then Super Admin, after the employee submits.",
   },
   {
     key: "biometric_map",
+    formKey: "biometric_map",
     label: "Biometric device map",
-    summary: "Bind Hikvision / fingerprint clocks to this tenant.",
+    summary:
+      "Only the fingerprint / LiveU / Hikvision clocks you select below appear on this company’s Time Card. Set up each LiveU SenseFP with company + branch and its Branch API key in Time Card first.",
   },
 ];
 
@@ -140,6 +152,11 @@ const emptyForm = {
   punch_office_name: "",
   punch_require_biometric: true,
   punch_department_ids: [],
+  holiday_calendar: false,
+  approval_chain: false,
+  biometric_map: false,
+  biometric_zkteco_ids: [],
+  biometric_hikvision_ids: [],
 };
 
 export default function CyberneticAdminPage() {
@@ -157,6 +174,7 @@ export default function CyberneticAdminPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [sessionInfo, setSessionInfo] = useState(null);
+  const [biometricCatalog, setBiometricCatalog] = useState({ zkteco: [], hikvision: [] });
 
   useEffect(() => {
     document.title = "Cybernetic Control Plane";
@@ -317,8 +335,16 @@ export default function CyberneticAdminPage() {
       punch_office_name: company.process_config?.mobile_punch?.officeName || company.name || "",
       punch_require_biometric: company.process_config?.mobile_punch?.requireBiometric !== false,
       punch_department_ids: (company.process_config?.mobile_punch?.department_ids || []).map(Number),
+      holiday_calendar: packOn(company, "holiday_calendar"),
+      approval_chain: packOn(company, "approval_chain"),
+      biometric_map: packOn(company, "biometric_map"),
+      biometric_zkteco_ids: (company.process_config?.biometric_map?.zkteco_device_ids || []).map(Number),
+      biometric_hikvision_ids: (company.process_config?.biometric_map?.hikvision_device_ids || []).map(Number),
     });
     fetchDepartmentsById(company.id).then((rows) => setDepartments(Array.isArray(rows) ? rows : []));
+    fetchBiometricDevices()
+      .then((data) => setBiometricCatalog(data || { zkteco: [], hikvision: [] }))
+      .catch(() => setBiometricCatalog({ zkteco: [], hikvision: [] }));
   };
 
   const startAdd = () => {
@@ -395,6 +421,16 @@ export default function CyberneticAdminPage() {
               form.punch_scope === "department"
                 ? (form.punch_department_ids || []).map(Number).filter(Boolean)
                 : [],
+          },
+          holiday_calendar: { enabled: !!form.holiday_calendar },
+          approval_chain: {
+            enabled: !!form.approval_chain,
+            steps: ["employee", "admin", "super_admin"],
+          },
+          biometric_map: {
+            enabled: !!form.biometric_map,
+            zkteco_device_ids: (form.biometric_zkteco_ids || []).map(Number).filter(Boolean),
+            hikvision_device_ids: (form.biometric_hikvision_ids || []).map(Number).filter(Boolean),
           },
         },
       };
@@ -1274,22 +1310,110 @@ export default function CyberneticAdminPage() {
                 </span>
               </span>
             </label>
-            <div className="pt-1">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-2">Coming soon</p>
-              <div className="space-y-2">
-                {FUTURE_CONFIGS.map((option) => (
-                  <label
-                    key={option.key}
-                    className="flex items-start gap-2 rounded-lg border border-dashed border-slate-200 bg-white/70 p-3 text-sm opacity-70"
-                  >
-                    <input type="checkbox" className="mt-1" disabled />
-                    <span>
-                      <span className="font-semibold text-slate-700">{option.label}</span>
-                      <span className="block text-xs text-slate-500 mt-0.5">{option.summary}</span>
-                    </span>
-                  </label>
-                ))}
-              </div>
+            <div className="pt-1 space-y-3">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">BDC / attendance packs</p>
+              {PACK_CONFIGS.map((option) => (
+                <label
+                  key={option.key}
+                  className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={!!form[option.formKey]}
+                    onChange={(e) => setForm({ ...form, [option.formKey]: e.target.checked })}
+                  />
+                  <span>
+                    <span className="font-semibold text-slate-900">{option.label}</span>
+                    <span className="block text-xs text-slate-600 mt-0.5">{option.summary}</span>
+                  </span>
+                </label>
+              ))}
+
+              {!!form.biometric_map && (
+                <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-3 space-y-3">
+                  <p className="text-sm font-semibold text-slate-800">Fingerprint devices for this company</p>
+                  <p className="text-xs text-slate-600">
+                    Tick clocks that should appear on this company&apos;s Time Card. LiveU SenseFP devices should already
+                    have company + branch and a Branch API key.
+                  </p>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-600 mb-1">ZKTeco / LiveU</p>
+                    <div className="max-h-40 overflow-auto space-y-1 rounded border bg-white p-2">
+                      {(biometricCatalog.zkteco || []).length === 0 && (
+                        <p className="text-xs text-slate-500">No ZKTeco/LiveU devices registered yet.</p>
+                      )}
+                      {(biometricCatalog.zkteco || []).map((d) => {
+                        const checked = (form.biometric_zkteco_ids || []).map(Number).includes(Number(d.id));
+                        return (
+                          <label key={`zk-${d.id}`} className="flex items-start gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5"
+                              checked={checked}
+                              onChange={(e) => {
+                                const id = Number(d.id);
+                                const cur = (form.biometric_zkteco_ids || []).map(Number);
+                                setForm({
+                                  ...form,
+                                  biometric_zkteco_ids: e.target.checked
+                                    ? [...new Set([...cur, id])]
+                                    : cur.filter((x) => x !== id),
+                                });
+                              }}
+                            />
+                            <span>
+                              <span className="font-medium text-slate-800">{d.name}</span>
+                              <span className="block text-slate-500">
+                                {d.connection_mode === "liveu" ? "LiveU" : "ADMS"} · SN {d.serial_number}
+                                {d.location_name ? ` · ${d.location_name}` : ""}
+                                {d.company_name ? ` · ${d.company_name}` : ""}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-slate-600 mb-1">Hikvision</p>
+                    <div className="max-h-40 overflow-auto space-y-1 rounded border bg-white p-2">
+                      {(biometricCatalog.hikvision || []).length === 0 && (
+                        <p className="text-xs text-slate-500">No Hikvision devices registered yet.</p>
+                      )}
+                      {(biometricCatalog.hikvision || []).map((d) => {
+                        const checked = (form.biometric_hikvision_ids || []).map(Number).includes(Number(d.id));
+                        return (
+                          <label key={`hk-${d.id}`} className="flex items-start gap-2 text-xs cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="mt-0.5"
+                              checked={checked}
+                              onChange={(e) => {
+                                const id = Number(d.id);
+                                const cur = (form.biometric_hikvision_ids || []).map(Number);
+                                setForm({
+                                  ...form,
+                                  biometric_hikvision_ids: e.target.checked
+                                    ? [...new Set([...cur, id])]
+                                    : cur.filter((x) => x !== id),
+                                });
+                              }}
+                            />
+                            <span>
+                              <span className="font-medium text-slate-800">{d.name}</span>
+                              <span className="block text-slate-500">
+                                Hikvision · SN {d.serial_number}
+                                {d.company_name ? ` · ${d.company_name}` : ""}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

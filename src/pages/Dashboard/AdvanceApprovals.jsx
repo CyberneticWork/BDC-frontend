@@ -167,7 +167,8 @@ export default function AdvanceApprovals() {
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="PENDING">Pending</option>
+            <option value="PENDING">Pending (Admin)</option>
+            <option value="ADMIN_APPROVED">Admin approved (Super Admin)</option>
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
             <option value="">All</option>
@@ -298,8 +299,13 @@ export default function AdvanceApprovals() {
                 </span>
               </div>
 
-              {row.status === "PENDING" && (
+              {(row.status === "PENDING" || row.status === "ADMIN_APPROVED") && (
                 <div className="mt-3 flex flex-col gap-2">
+                  {row.status === "ADMIN_APPROVED" && (
+                    <p className="text-xs text-amber-800 font-semibold">
+                      Waiting for Super Admin final approval
+                    </p>
+                  )}
                   <DeductFromField
                     value={approveFrom[row.id] || rowDefaultDeduct(row)}
                     onChange={(deduct_from) =>
@@ -321,7 +327,8 @@ export default function AdvanceApprovals() {
                     onClick={() => review(row.id, "APPROVE")}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold"
                   >
-                    <Check className="w-4 h-4" /> Approve
+                    <Check className="w-4 h-4" />{" "}
+                    {row.status === "ADMIN_APPROVED" ? "Final approve" : "Approve"}
                   </button>
                   <button
                     type="button"

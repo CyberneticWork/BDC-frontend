@@ -47,3 +47,8 @@ export async function loadCyberneticAdmin() {
   const { data } = await axios.get("/cybernetic-admin/me");
   return data;
 }
+
+export async function fetchBiometricDevices() {
+  const { data } = await axios.get("/cybernetic-admin/biometric-devices");
+  return data?.data ?? { zkteco: [], hikvision: [] };
+}

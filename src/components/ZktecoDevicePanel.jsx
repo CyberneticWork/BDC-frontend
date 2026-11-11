@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import zktecoService from "@services/zktecoService";
+import { fetchLocations } from "@services/ApiDataService";
 
 const emptyForm = {
-  name: "Test Beats Tech 2",
+  name: "",
   model: "SenseFP M2",
-  serial_number: "FQQ2254700019",
+  serial_number: "",
   connection_mode: "liveu",
   api_key: "",
   ip_address: "",
   port: 443,
   company_id: "",
+  location_id: "",
   is_active: true,
   adms_enabled: true,
 };
@@ -22,17 +24,21 @@ const toDateInput = (d) => {
   return `${y}-${m}-${day}`;
 };
 
-export default function ZktecoDevicePanel({ companies = [] }) {
+export default function ZktecoDevicePanel({ companies = [], companyId = null }) {
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [expanded, setExpanded] = useState(false);
+  const [locations, setLocations] = useState([]);
+  const [filterCompanyId, setFilterCompanyId] = useState(companyId ? String(companyId) : "");
 
   const loadDevices = async () => {
     setLoading(true);
     try {
-      setDevices(await zktecoService.listDevices());
+      const params = {};
+      if (filterCompanyId) params.company_id = filterCompanyId;
+      setDevices(await zktecoService.listDevices(params));
     } catch (e) {
       console.error(e);
     } finally {
@@ -40,9 +46,21 @@ export default function ZktecoDevicePanel({ companies = [] }) {
     }
   };
 
+  const loadLocations = async (cid) => {
+    if (!cid) {
+      setLocations([]);
+      return;
+    }
+    setLocations(await fetchLocations(cid));
+  };
+
   useEffect(() => {
     if (expanded) loadDevices();
-  }, [expanded]);
+  }, [expanded, filterCompanyId]);
+
+  useEffect(() => {
+    loadLocations(form.company_id);
+  }, [form.company_id]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,11 +68,19 @@ export default function ZktecoDevicePanel({ companies = [] }) {
       Swal.fire({ icon: "warning", title: "Missing fields", text: "Name and Serial Number (SN) are required." });
       return;
     }
+    if (form.connection_mode === "liveu" && !form.company_id) {
+      Swal.fire({
+        icon: "warning",
+        title: "Company required",
+        text: "LiveU / SenseFP must be set up company-wise, then choose the branch (location).",
+      });
+      return;
+    }
     if (form.connection_mode === "liveu" && !form.api_key.trim()) {
       Swal.fire({
         icon: "warning",
         title: "API key required",
-        text: "Paste the LiveU Branch API key (x-api-key) from Live U. Example reference key was provided for Test Beats Tech 2.",
+        text: "Paste the LiveU Branch API key (x-api-key) for this branch from Live U.",
       });
       return;
     }
@@ -63,6 +89,7 @@ export default function ZktecoDevicePanel({ companies = [] }) {
       const res = await zktecoService.createDevice({
         ...form,
         company_id: form.company_id || null,
+        location_id: form.location_id || null,
         port: Number(form.port) || (form.connection_mode === "liveu" ? 443 : 4370),
         ip_address: form.ip_address || null,
         api_key: form.api_key || undefined,
@@ -161,11 +188,26 @@ export default function ZktecoDevicePanel({ companies = [] }) {
     }
   };
 
-  const showLogs = async (id) => {
+  const showLogs = async (device) => {
+    const id = device?.id ?? device;
     try {
       const logs = await zktecoService.getEventLogs(id, 30);
       if (!logs.length) {
-        Swal.fire({ icon: "info", title: "No events yet", text: "For LiveU: click Sync Now. For ADMS: wait for handshake then scan." });
+        const isAdms = (device?.connection_mode || "adms") !== "liveu";
+        Swal.fire({
+          icon: "info",
+          title: "No punches imported yet",
+          width: 560,
+          html: isAdms
+            ? `<div class="text-left text-sm space-y-2">
+                <p><b>Recent punches</b> only lists rows already saved in HR — it does not read the K40 memory by itself.</p>
+                <p>On the K40 Pro go to <b>Comm. → Cloud Server / ADMS</b> and set:</p>
+                <code class="block break-all bg-slate-100 p-2 rounded text-xs">${device.adms_url || ""}</code>
+                <p>Then reboot the device. When <b>Last handshake</b> updates, scan a finger once. Old terminal logs upload after ADMS connects (or re-scan).</p>
+                <p class="text-xs text-slate-500">Device IP ${device.ip_address || "—"} must reach this PC on the same LAN (not 127.0.0.1).</p>
+              </div>`
+            : `<p class="text-sm">Click <b>Sync Now</b> to pull LiveU cloud punches into Time Card.</p>`,
+        });
         return;
       }
       Swal.fire({
@@ -220,13 +262,28 @@ export default function ZktecoDevicePanel({ companies = [] }) {
       {expanded && (
         <div className="p-4 space-y-4">
           <p className="text-sm text-slate-600">
-            <b>SenseFP M2</b> (Live U cloud): punches come from{" "}
-            <code className="text-xs">attapi.liveucloud.com</code> with your Branch API key — use{" "}
-            <b>Test</b> then <b>Sync Now</b>. <b>K40 Pro</b> (ADMS): device pushes to the ADMS URL. Device{" "}
-            <b>User ID / memberId</b> must match <strong>Attendance Employee No</strong>.
+            <b>SenseFP M2</b> (Live U): pick <b>company + branch (location)</b>, paste that branch&apos;s LiveU API
+            key, then <b>Test</b> / <b>Sync Now</b>. Cybernetic Admin can limit which clocks appear per company.{" "}
+            <b>K40 Pro</b> (ADMS): Cloud Server = ADMS URL (LAN IP, not 127.0.0.1). User ID must match{" "}
+            <strong>Attendance Employee No</strong>.
           </p>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Show for company</label>
+              <select
+                className="border rounded-lg px-3 py-2 text-sm min-w-[180px]"
+                value={filterCompanyId}
+                onChange={(e) => setFilterCompanyId(e.target.value)}
+              >
+                <option value="">All (unfiltered)</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <button
               type="button"
               className="px-3 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium"
@@ -351,15 +408,38 @@ export default function ZktecoDevicePanel({ companies = [] }) {
                 <select
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                   value={form.company_id}
-                  onChange={(e) => setForm({ ...form, company_id: e.target.value })}
+                  onChange={(e) => setForm({ ...form, company_id: e.target.value, location_id: "" })}
+                  required={form.connection_mode === "liveu"}
                 >
-                  <option value="">All companies</option>
+                  <option value="">{form.connection_mode === "liveu" ? "Select company" : "All companies"}</option>
                   {companies.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  Branch / location {form.connection_mode === "liveu" ? "(LiveU branch)" : "(optional)"}
+                </label>
+                <select
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                  value={form.location_id}
+                  onChange={(e) => setForm({ ...form, location_id: e.target.value })}
+                  disabled={!form.company_id}
+                >
+                  <option value="">{!form.company_id ? "Select company first" : "Select branch / location"}</option>
+                  {locations.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-slate-500 mt-1">
+                  Locations come from Department Master. Each LiveU SenseFP branch needs its own API key.
+                </p>
               </div>
 
               <div className="md:col-span-2">
@@ -384,6 +464,8 @@ export default function ZktecoDevicePanel({ companies = [] }) {
                   <p className="font-semibold text-slate-800">{d.name}</p>
                   <p className="text-xs text-slate-500">
                     {d.model} · SN {d.serial_number} · {d.connection_mode === "liveu" ? "LiveU cloud" : "ADMS"}
+                    {d.company_name ? ` · ${d.company_name}` : ""}
+                    {d.location_name ? ` · ${d.location_name}` : ""}
                     {d.has_api_key ? " · API key saved" : ""}
                   </p>
                 </div>
@@ -440,7 +522,7 @@ export default function ZktecoDevicePanel({ companies = [] }) {
                     Sync Now
                   </button>
                 )}
-                <button type="button" className="px-2 py-1 text-xs rounded bg-slate-100" onClick={() => showLogs(d.id)}>
+                <button type="button" className="px-2 py-1 text-xs rounded bg-slate-100" onClick={() => showLogs(d)}>
                   Recent punches
                 </button>
                 <button
