@@ -62,7 +62,8 @@ export default function LoanApprovals() {
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="pending">Pending</option>
+            <option value="pending">Pending (Admin)</option>
+            <option value="admin_approved">Admin approved (Super Admin)</option>
             <option value="active">Active</option>
             <option value="rejected">Rejected</option>
             <option value="completed">Completed</option>
@@ -116,7 +117,7 @@ export default function LoanApprovals() {
                 </span>
               </div>
 
-              {row.status === "pending" && (
+              {(row.status === "pending" || row.status === "admin_approved") && (
                 <div className="mt-3 flex flex-wrap gap-2 items-center">
                   <input
                     type="text"
@@ -130,7 +131,7 @@ export default function LoanApprovals() {
                     onClick={() => review(row.id, "approve")}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold"
                   >
-                    <Check className="w-4 h-4" /> Approve
+                    <Check className="w-4 h-4" /> {row.status === "admin_approved" ? "Final approve" : "Approve"}
                   </button>
                   <button
                     type="button"

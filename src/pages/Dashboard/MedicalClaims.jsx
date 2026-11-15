@@ -88,7 +88,8 @@ export default function MedicalClaims() {
       </form>
       <div className="flex gap-2">
         <select className="border rounded-xl px-3 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="PENDING">Pending</option>
+          <option value="PENDING">Pending (Admin)</option>
+          <option value="ADMIN_APPROVED">Admin approved (Super Admin)</option>
           <option value="APPROVED">Approved</option>
           <option value="REJECTED">Rejected</option>
           <option value="">All</option>
@@ -123,9 +124,9 @@ export default function MedicalClaims() {
                       <Paperclip className="w-4 h-4" />
                     </button>
                   )}
-                  {row.status === "PENDING" && (
+                  {(row.status === "PENDING" || row.status === "ADMIN_APPROVED") && (
                     <>
-                      <button type="button" onClick={() => review(row.id, "APPROVE")} className="inline-flex p-1.5 rounded-lg bg-emerald-50 text-emerald-700"><Check className="w-4 h-4" /></button>
+                      <button type="button" title={row.status === "ADMIN_APPROVED" ? "Final approve" : "Approve"} onClick={() => review(row.id, "APPROVE")} className="inline-flex p-1.5 rounded-lg bg-emerald-50 text-emerald-700"><Check className="w-4 h-4" /></button>
                       <button type="button" onClick={() => review(row.id, "REJECT")} className="inline-flex p-1.5 rounded-lg bg-rose-50 text-rose-700"><X className="w-4 h-4" /></button>
                     </>
                   )}

@@ -292,8 +292,9 @@ const Overtime = () => {
                         <td className="px-4 py-4">
                           <div className="flex items-center justify-center gap-2">
                             <button onClick={() => openEditModal(row)} className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-md"><Edit size={14} /></button>
-                            <select value={row.status || "pending"} onChange={(e) => handleStatusChange(row.id, e.target.value)} className={`text-[10px] px-1.5 py-1 rounded border font-bold outline-none ${row.status === "approved" ? "bg-green-50 text-green-700" : "bg-yellow-50 text-yellow-700"}`}>
+                            <select value={row.status || "pending"} onChange={(e) => handleStatusChange(row.id, e.target.value)} className={`text-[10px] px-1.5 py-1 rounded border font-bold outline-none ${row.status === "approved" ? "bg-green-50 text-green-700" : row.status === "admin_approved" ? "bg-sky-50 text-sky-700" : "bg-yellow-50 text-yellow-700"}`}>
                               <option value="pending">Pending</option>
+                              <option value="admin_approved">Admin approved</option>
                               <option value="approved">Approve</option>
                               <option value="rejected">Reject</option>
                             </select>

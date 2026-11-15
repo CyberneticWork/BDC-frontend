@@ -79,14 +79,14 @@ const PACK_CONFIGS = [
     formKey: "holiday_calendar",
     label: "Holiday calendar pack",
     summary:
-      "Leave Calendar holidays count as paid automatically (NoPay skipped). Employees do not need to enter leave for those days. Work on a holiday still posts Holiday OT.",
+      "On = Leave Calendar holidays are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid.",
   },
   {
     key: "approval_chain",
     formKey: "approval_chain",
     label: "Employee → Admin → Super Admin approvals",
     summary:
-      "Leave, salary advance and similar requests require Admin approval, then Super Admin, after the employee submits.",
+      "On = leave, salary advance, loan, overtime, time card and medical claims need Admin then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver.",
   },
   {
     key: "biometric_map",
