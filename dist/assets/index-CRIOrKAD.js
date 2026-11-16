@@ -61696,7 +61696,7 @@ function le() {
   var h3 = l2.getContext("2d");
   h3.fillStyle = "#fff", h3.fillRect(0, 0, l2.width, l2.height);
   var f2 = { ignoreMouse: true, ignoreAnimation: true, ignoreDimensions: true }, d2 = this;
-  return (i.canvg ? Promise.resolve(i.canvg) : __vitePreload(() => import("./index.es-BJzAuknp.js"), true ? [] : void 0)).catch(function(t3) {
+  return (i.canvg ? Promise.resolve(i.canvg) : __vitePreload(() => import("./index.es-PmnozF_U.js"), true ? [] : void 0)).catch(function(t3) {
     return Promise.reject(new Error("Could not load canvg: " + t3));
   }).then(function(t3) {
     return t3.default ? t3.default : t3;
@@ -178461,7 +178461,7 @@ const toggleSidebar = () => sidebarUtils.toggle();
 const closeSidebar = () => sidebarUtils.close();
 const isOutsideClick = (event) => sidebarUtils.isOutsideClick(event);
 const handleBreakpointChange = (isDesktop2) => sidebarUtils.handleBreakpointChange(isDesktop2);
-const PredefineAllowance = reactExports.lazy(() => __vitePreload(() => import("./CreateNewAllowance-VkPmymPu.js"), true ? [] : void 0));
+const PredefineAllowance = reactExports.lazy(() => __vitePreload(() => import("./CreateNewAllowance-CHySajts.js"), true ? [] : void 0));
 const AssignAllowance = reactExports.lazy(() => __vitePreload(() => Promise.resolve().then(() => EmployeeWiseAllowance$1), true ? void 0 : void 0));
 const LoadingSpinner$2 = () => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-center py-16", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" }) });
 function AllowanceManagement() {
@@ -178523,8 +178523,8 @@ function AllowanceManagement() {
   ] }) });
 }
 const AllowanceManagement$1 = reactExports.memo(AllowanceManagement);
-const PredefineDeduction = reactExports.lazy(() => __vitePreload(() => import("./createnewdeduction-CsEAll07.js"), true ? [] : void 0));
-const AssignDeduction = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseDeduction-DrYUDzTu.js"), true ? [] : void 0));
+const PredefineDeduction = reactExports.lazy(() => __vitePreload(() => import("./createnewdeduction-Ddq4Hjx8.js"), true ? [] : void 0));
+const AssignDeduction = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseDeduction-Bw7y8qBR.js"), true ? [] : void 0));
 const LoadingSpinner$1 = () => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-center py-16", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "h-8 w-8 animate-spin rounded-full border-2 border-rose-600 border-t-transparent" }) });
 function DeductionManagement() {
   const [selectedTab, setSelectedTab] = reactExports.useState("predefine");
@@ -178585,8 +178585,8 @@ function DeductionManagement() {
   ] }) });
 }
 const DeductionManagement$1 = reactExports.memo(DeductionManagement);
-const CompanyWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./CreateNewBonus-BWRJaEPx.js"), true ? [] : void 0));
-const EmployeeWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseBonus-GOELsL3h.js"), true ? [] : void 0));
+const CompanyWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./CreateNewBonus-DFva9yJH.js"), true ? [] : void 0));
+const EmployeeWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseBonus-B9QY7zL-.js"), true ? [] : void 0));
 const ModesGroup = reactExports.memo(({ selectedTab, onTabSelect }) => {
   const baseButtonStyles = "flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium transition-all duration-200 first:rounded-l-xl last:rounded-r-xl";
   const activeStyles = "bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-md z-10";
@@ -181337,14 +181337,14 @@ const PACK_CONFIGS = [
   {
     key: "holiday_calendar",
     formKey: "holiday_calendar",
-    label: "Holiday calendar pack",
-    summary: "On = Leave Calendar holidays are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid."
+    label: "Holiday calendar",
+    summary: "On = holidays entered in Leave Calendar are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid."
   },
   {
     key: "approval_chain",
     formKey: "approval_chain",
-    label: "Employee → Admin → Super Admin approvals",
-    summary: "On = leave, salary advance, loan, overtime, time card and medical claims need Admin then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver."
+    label: "Authorize level (Admin → Super Admin)",
+    summary: "On = leave, salary advance, loan, overtime, time card and medical claims need Admin authorize, then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver."
   },
   {
     key: "biometric_map",
@@ -181840,6 +181840,8 @@ function CyberneticAdminPage() {
               /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Leave" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Phone punch" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Reland Excel" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Holiday calendar" }),
+              /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Authorize level" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2 pr-3", children: "Employee add-ons" }),
               /* @__PURE__ */ jsxRuntimeExports.jsx("th", { className: "py-2", children: " " })
             ] }) }),
@@ -181876,6 +181878,8 @@ function CyberneticAdminPage() {
                 /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: ((_d = (_c = company.process_config) == null ? void 0 : _c.leave_workflow) == null ? void 0 : _d.enabled) || ((_e2 = company.process_config) == null ? void 0 : _e2.leave_workflow) === true ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-900", children: "Covering workflow" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-700", children: "Current" }) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: ((_g = (_f = company.process_config) == null ? void 0 : _f.mobile_punch) == null ? void 0 : _g.enabled) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-teal-50 px-2 py-0.5 font-semibold text-teal-800", children: company.process_config.mobile_punch.scope === "department" ? "Departments" : "Company" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-400", children: "Off" }) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: ((_i = (_h = company.process_config) == null ? void 0 : _h.reland_excel_import) == null ? void 0 : _i.enabled) || ((_j = company.process_config) == null ? void 0 : _j.reland_excel_import) === true ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-900", children: "On" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-400", children: "Off" }) }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: packOn(company, "holiday_calendar") ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900", children: "On" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-400", children: "Off" }) }),
+                /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: packOn(company, "approval_chain") ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-900", children: "Admin→SA" }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-400", children: "Off" }) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 pr-3 text-xs", children: EMPLOYEE_ADDON_PACKS.some(([key]) => packOn(company, key)) ? /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "flex flex-wrap gap-1", children: EMPLOYEE_ADDON_PACKS.filter(([key]) => packOn(company, key)).map(([key, label]) => /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-900", children: label }, key)) }) : /* @__PURE__ */ jsxRuntimeExports.jsx("span", { className: "text-slate-400", children: "Off" }) }),
                 /* @__PURE__ */ jsxRuntimeExports.jsx("td", { className: "py-3 text-right", children: /* @__PURE__ */ jsxRuntimeExports.jsx(
                   "button",
@@ -182510,7 +182514,14 @@ function CyberneticAdminPage() {
             ] })
           ] }),
           /* @__PURE__ */ jsxRuntimeExports.jsxs("div", { className: "pt-1 space-y-3", children: [
-            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] uppercase tracking-wide text-slate-500", children: "BDC / attendance packs" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsx("p", { className: "text-[11px] uppercase tracking-wide text-slate-500", children: "Holiday calendar / Authorize level / attendance packs" }),
+            /* @__PURE__ */ jsxRuntimeExports.jsxs("p", { className: "text-xs text-slate-600 -mt-1", children: [
+              "Turn on ",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "Holiday calendar" }),
+              " and ",
+              /* @__PURE__ */ jsxRuntimeExports.jsx("b", { children: "Authorize level" }),
+              " here for this company, then Save."
+            ] }),
             PACK_CONFIGS.map((option) => /* @__PURE__ */ jsxRuntimeExports.jsxs(
               "label",
               {

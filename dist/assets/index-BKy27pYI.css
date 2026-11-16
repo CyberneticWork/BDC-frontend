@@ -595,16 +595,12 @@
     inset-inline-start: var(--spacing);
   }
 
-  .start\! {
-    inset-inline-start: var(--spacing) !important;
+  .\!end {
+    inset-inline-end: var(--spacing) !important;
   }
 
   .end {
     inset-inline-end: var(--spacing);
-  }
-
-  .end\! {
-    inset-inline-end: var(--spacing) !important;
   }
 
   .-top-1 {
@@ -787,10 +783,6 @@
     z-index: 100;
   }
 
-  .col-1 {
-    grid-column: 1;
-  }
-
   .col-span-1 {
     grid-column: span 1 / span 1;
   }
@@ -809,10 +801,6 @@
 
   .col-span-full {
     grid-column: 1 / -1;
-  }
-
-  .row-1 {
-    grid-row: 1;
   }
 
   .container {
@@ -1759,7 +1747,7 @@
     flex-shrink: 0;
   }
 
-  .flex-grow {
+  .flex-grow, .grow {
     flex-grow: 1;
   }
 
@@ -1823,10 +1811,6 @@
 
   .transform {
     transform: var(--tw-rotate-x,  ) var(--tw-rotate-y,  ) var(--tw-rotate-z,  ) var(--tw-skew-x,  ) var(--tw-skew-y,  );
-  }
-
-  .transform\! {
-    transform: var(--tw-rotate-x,  ) var(--tw-rotate-y,  ) var(--tw-rotate-z,  ) var(--tw-skew-x,  ) var(--tw-skew-y,  ) !important;
   }
 
   .animate-ping {
@@ -5913,6 +5897,11 @@
     font-style: normal;
   }
 
+  .ordinal {
+    --tw-ordinal: ordinal;
+    font-variant-numeric: var(--tw-ordinal,  ) var(--tw-slashed-zero,  ) var(--tw-numeric-figure,  ) var(--tw-numeric-spacing,  ) var(--tw-numeric-fraction,  );
+  }
+
   .tabular-nums {
     --tw-numeric-spacing: tabular-nums;
     font-variant-numeric: var(--tw-ordinal,  ) var(--tw-slashed-zero,  ) var(--tw-numeric-figure,  ) var(--tw-numeric-spacing,  ) var(--tw-numeric-fraction,  );
@@ -6198,10 +6187,6 @@
 
   .filter {
     filter: var(--tw-blur,  ) var(--tw-brightness,  ) var(--tw-contrast,  ) var(--tw-grayscale,  ) var(--tw-hue-rotate,  ) var(--tw-invert,  ) var(--tw-saturate,  ) var(--tw-sepia,  ) var(--tw-drop-shadow,  );
-  }
-
-  .filter\! {
-    filter: var(--tw-blur,  ) var(--tw-brightness,  ) var(--tw-contrast,  ) var(--tw-grayscale,  ) var(--tw-hue-rotate,  ) var(--tw-invert,  ) var(--tw-saturate,  ) var(--tw-sepia,  ) var(--tw-drop-shadow,  ) !important;
   }
 
   .backdrop-blur {

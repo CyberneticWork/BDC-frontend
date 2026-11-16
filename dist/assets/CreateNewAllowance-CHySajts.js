@@ -1,4 +1,4 @@
-import { r as reactExports, A as AllowancesService, f as fetchCompanies, y, a as fetchDepartmentsById, j as jsxRuntimeExports, D as Download, U as Upload, P as Plus, S as Search, L as LoaderCircle, b as Pencil, T as Trash2, X } from "./index-B1fj_CRD.js";
+import { r as reactExports, A as AllowancesService, f as fetchCompanies, y, a as fetchDepartmentsById, j as jsxRuntimeExports, D as Download, U as Upload, P as Plus, S as Search, L as LoaderCircle, b as Pencil, T as Trash2, X } from "./index-CRIOrKAD.js";
 const emptyForm = () => ({
   allowance_code: "",
   allowance_name: "",

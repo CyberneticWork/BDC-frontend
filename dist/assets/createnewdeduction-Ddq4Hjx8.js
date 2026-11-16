@@ -1,4 +1,4 @@
-import { r as reactExports, c as fetchDeductions, f as fetchCompanies, y, g as getDepartments, j as jsxRuntimeExports, D as Download, U as Upload, P as Plus, S as Search, L as LoaderCircle, l as looksLikeSalaryAdvance, b as Pencil, T as Trash2, X, u as updateDeduction, d as createDeduction, e as deleteDeduction, h as downloadTemplate, i as importDeductions } from "./index-B1fj_CRD.js";
+import { r as reactExports, c as fetchDeductions, f as fetchCompanies, y, g as getDepartments, j as jsxRuntimeExports, D as Download, U as Upload, P as Plus, S as Search, L as LoaderCircle, l as looksLikeSalaryAdvance, b as Pencil, T as Trash2, X, u as updateDeduction, d as createDeduction, e as deleteDeduction, h as downloadTemplate, i as importDeductions } from "./index-CRIOrKAD.js";
 const emptyForm = () => ({
   deduction_code: "",
   deduction_name: "",

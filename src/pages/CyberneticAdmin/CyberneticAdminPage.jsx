@@ -77,16 +77,16 @@ const PACK_CONFIGS = [
   {
     key: "holiday_calendar",
     formKey: "holiday_calendar",
-    label: "Holiday calendar pack",
+    label: "Holiday calendar",
     summary:
-      "On = Leave Calendar holidays are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid.",
+      "On = holidays entered in Leave Calendar are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid.",
   },
   {
     key: "approval_chain",
     formKey: "approval_chain",
-    label: "Employee → Admin → Super Admin approvals",
+    label: "Authorize level (Admin → Super Admin)",
     summary:
-      "On = leave, salary advance, loan, overtime, time card and medical claims need Admin then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver.",
+      "On = leave, salary advance, loan, overtime, time card and medical claims need Admin authorize, then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver.",
   },
   {
     key: "biometric_map",
@@ -632,6 +632,8 @@ export default function CyberneticAdminPage() {
                   <th className="py-2 pr-3">Leave</th>
                   <th className="py-2 pr-3">Phone punch</th>
                   <th className="py-2 pr-3">Reland Excel</th>
+                  <th className="py-2 pr-3">Holiday calendar</th>
+                  <th className="py-2 pr-3">Authorize level</th>
                   <th className="py-2 pr-3">Employee add-ons</th>
                   <th className="py-2"> </th>
                 </tr>
@@ -723,6 +725,20 @@ export default function CyberneticAdminPage() {
                     <td className="py-3 pr-3 text-xs">
                       {company.process_config?.reland_excel_import?.enabled || company.process_config?.reland_excel_import === true ? (
                         <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-900">On</span>
+                      ) : (
+                        <span className="text-slate-400">Off</span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-xs">
+                      {packOn(company, "holiday_calendar") ? (
+                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">On</span>
+                      ) : (
+                        <span className="text-slate-400">Off</span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-3 text-xs">
+                      {packOn(company, "approval_chain") ? (
+                        <span className="rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-900">Admin→SA</span>
                       ) : (
                         <span className="text-slate-400">Off</span>
                       )}
@@ -1321,7 +1337,12 @@ export default function CyberneticAdminPage() {
               </span>
             </label>
             <div className="pt-1 space-y-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">BDC / attendance packs</p>
+              <p className="text-[11px] uppercase tracking-wide text-slate-500">
+                Holiday calendar / Authorize level / attendance packs
+              </p>
+              <p className="text-xs text-slate-600 -mt-1">
+                Turn on <b>Holiday calendar</b> and <b>Authorize level</b> here for this company, then Save.
+              </p>
               {PACK_CONFIGS.map((option) => (
                 <label
                   key={option.key}
