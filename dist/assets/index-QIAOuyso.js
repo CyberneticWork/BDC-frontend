@@ -20810,7 +20810,7 @@ function expireSession(reason = "expired") {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: { reason } }));
 }
 function resolveApiBase() {
-  const env = String("https://apibdchrnew.cyberneticde.site/index.php").trim().replace(/\/$/, "");
+  const env = String("https://apibdchr.insourceit.cc/index.php").trim().replace(/\/$/, "");
   return env;
 }
 const config = {
@@ -61696,7 +61696,7 @@ function le() {
   var h3 = l2.getContext("2d");
   h3.fillStyle = "#fff", h3.fillRect(0, 0, l2.width, l2.height);
   var f2 = { ignoreMouse: true, ignoreAnimation: true, ignoreDimensions: true }, d2 = this;
-  return (i.canvg ? Promise.resolve(i.canvg) : __vitePreload(() => import("./index.es-PmnozF_U.js"), true ? [] : void 0)).catch(function(t3) {
+  return (i.canvg ? Promise.resolve(i.canvg) : __vitePreload(() => import("./index.es-M2DBGJNV.js"), true ? [] : void 0)).catch(function(t3) {
     return Promise.reject(new Error("Could not load canvg: " + t3));
   }).then(function(t3) {
     return t3.default ? t3.default : t3;
@@ -178461,7 +178461,7 @@ const toggleSidebar = () => sidebarUtils.toggle();
 const closeSidebar = () => sidebarUtils.close();
 const isOutsideClick = (event) => sidebarUtils.isOutsideClick(event);
 const handleBreakpointChange = (isDesktop2) => sidebarUtils.handleBreakpointChange(isDesktop2);
-const PredefineAllowance = reactExports.lazy(() => __vitePreload(() => import("./CreateNewAllowance-CHySajts.js"), true ? [] : void 0));
+const PredefineAllowance = reactExports.lazy(() => __vitePreload(() => import("./CreateNewAllowance-FubNYJ2M.js"), true ? [] : void 0));
 const AssignAllowance = reactExports.lazy(() => __vitePreload(() => Promise.resolve().then(() => EmployeeWiseAllowance$1), true ? void 0 : void 0));
 const LoadingSpinner$2 = () => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-center py-16", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "h-8 w-8 animate-spin rounded-full border-2 border-teal-600 border-t-transparent" }) });
 function AllowanceManagement() {
@@ -178523,8 +178523,8 @@ function AllowanceManagement() {
   ] }) });
 }
 const AllowanceManagement$1 = reactExports.memo(AllowanceManagement);
-const PredefineDeduction = reactExports.lazy(() => __vitePreload(() => import("./createnewdeduction-Ddq4Hjx8.js"), true ? [] : void 0));
-const AssignDeduction = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseDeduction-Bw7y8qBR.js"), true ? [] : void 0));
+const PredefineDeduction = reactExports.lazy(() => __vitePreload(() => import("./createnewdeduction-0PWFNF5B.js"), true ? [] : void 0));
+const AssignDeduction = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseDeduction-nfB8LfUg.js"), true ? [] : void 0));
 const LoadingSpinner$1 = () => /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "flex items-center justify-center py-16", children: /* @__PURE__ */ jsxRuntimeExports.jsx("div", { className: "h-8 w-8 animate-spin rounded-full border-2 border-rose-600 border-t-transparent" }) });
 function DeductionManagement() {
   const [selectedTab, setSelectedTab] = reactExports.useState("predefine");
@@ -178585,8 +178585,8 @@ function DeductionManagement() {
   ] }) });
 }
 const DeductionManagement$1 = reactExports.memo(DeductionManagement);
-const CompanyWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./CreateNewBonus-DFva9yJH.js"), true ? [] : void 0));
-const EmployeeWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseBonus-B9QY7zL-.js"), true ? [] : void 0));
+const CompanyWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./CreateNewBonus-csyVOSDA.js"), true ? [] : void 0));
+const EmployeeWiseBonus = reactExports.lazy(() => __vitePreload(() => import("./EmployeeWiseBonus-yh0TamHx.js"), true ? [] : void 0));
 const ModesGroup = reactExports.memo(({ selectedTab, onTabSelect }) => {
   const baseButtonStyles = "flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium transition-all duration-200 first:rounded-l-xl last:rounded-r-xl";
   const activeStyles = "bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-md z-10";
