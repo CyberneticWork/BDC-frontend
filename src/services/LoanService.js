@@ -1,11 +1,10 @@
 import axios from "@utils/axios";
-import { devLog } from "../utils/devLog";
 
 const API_PREFIX = '/loans';
 
 export const createLoan = async (loanData) => {
   try {
-    devLog('Sending loan data:', loanData);
+    console.log('Sending loan data:', loanData);
     const response = await axios.post('/loans', loanData);
     return response.data;
   } catch (error) {

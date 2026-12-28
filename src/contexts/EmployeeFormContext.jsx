@@ -6,21 +6,10 @@ import React, {
   useCallback,
 } from "react";
 import config from "@src/config";
+import { mediaUrl } from "../utils/mediaUrl";
 
 const EmployeeFormContext = createContext();
-
-const toBool = (val, defaultValue = false) => {
-  if (val === undefined || val === null) return defaultValue;
-  if (typeof val === "boolean") return val;
-  if (typeof val === "number") return val === 1;
-  if (typeof val === "string") {
-    const s = val.trim().toLowerCase();
-    if (s === "1" || s === "true" || s === "yes" || s === "on") return true;
-    if (s === "0" || s === "false" || s === "no" || s === "off") return false;
-  }
-  return Boolean(val);
-};
-
+//
 const initialState = {
   personal: {
     id: "",
@@ -70,6 +59,9 @@ const initialState = {
     basicSalary: "",
     monthlyBonus: "",
     sportsFundPercentage: "",
+    // Hilburn HR pack only: allowance add-on (saved via /assign/allowances)
+    allowanceId: "",
+    allowanceAmount: "",
     staffFundAmount: "",
     incrementValue: "",
     incrementEffectiveFrom: "",
@@ -103,9 +95,6 @@ const initialState = {
     budgetaryReliefAllowance2015: false,
     budgetaryReliefAllowance2016: false,
     stamp: false,
-    paye_active: false,
-    holiday_processing: false,
-    off_day_processing: false,
   },
   organization: {
     company: "",
@@ -115,6 +104,8 @@ const initialState = {
     companyCode: "",
     departmentName: "",
     subDepartmentName: "",
+    branch: "",
+    branchName: "",
     location: "",
     locationName: "",
     currentSupervisor: "",
@@ -197,6 +188,8 @@ export const EmployeeFormProvider = ({ children }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // True when the selected company has the hilburn_hr pack (set by EmployeeMaster)
+  const [hilburnHr, setHilburnHr] = useState(false);
 
   // Load data from localStorage on initial render
   useEffect(() => {
@@ -217,11 +210,6 @@ export const EmployeeFormProvider = ({ children }) => {
             personal: {
               ...parsedData.personal,
               profilePicture: null,
-              nicNumber: "",
-            },
-            address: {
-              ...(parsedData.address || {}),
-              password: "",
             },
           });
         }
@@ -241,11 +229,6 @@ export const EmployeeFormProvider = ({ children }) => {
           personal: {
             ...formData.personal,
             profilePicture: formData.personal.profilePicturePreview,
-            nicNumber: "",
-          },
-          address: {
-            ...formData.address,
-            password: "",
           },
           documents: formData.documents.map((doc) => ({
             ...doc,
@@ -378,7 +361,7 @@ export const EmployeeFormProvider = ({ children }) => {
         countryOfBirth: employeeData.country_of_birth || "",
         profilePicture: null,
         profilePicturePreview: employeeData.profile_photo_path && !employeeData.profile_photo_path.includes('fakepath') && !employeeData.profile_photo_path.startsWith('C:') && !employeeData.profile_photo_path.startsWith('c:')
-          ? (employeeData.profile_photo_path.startsWith('http') ? employeeData.profile_photo_path : `${config.apiBaseUrl}/storage/${employeeData.profile_photo_path}`)
+          ? mediaUrl(employeeData.profile_photo_path)
           : null,
         employmentStatus: employeeData.employment_type_id || "",
         nameWithInitial: employeeData.name_with_initials || "",
@@ -423,6 +406,8 @@ export const EmployeeFormProvider = ({ children }) => {
         basicSalary: employeeData.compensation?.basic_salary || "",
         monthlyBonus: employeeData.compensation?.monthly_bonus ?? "",
         sportsFundPercentage: employeeData.compensation?.sports_fund_percentage ?? "",
+        allowanceId: "",
+        allowanceAmount: "",
         staffFundAmount: employeeData.compensation?.staff_fund_amount ?? "",
         incrementValue: employeeData.compensation?.increment_value || "",
         incrementEffectiveFrom: employeeData.compensation?.increment_effected_date || "",
@@ -433,53 +418,25 @@ export const EmployeeFormProvider = ({ children }) => {
         bankAccountNo: employeeData.compensation?.bank_account_no || "",
         accountHolderName: employeeData.compensation?.account_holder_name || "",
         comments: employeeData.compensation?.comments || "",
-        secondaryEmp: toBool(employeeData.compensation?.secondary_emp ?? employeeData.compensation?.secondaryEmp),
-        primaryEmploymentBasic: toBool(
-          employeeData.compensation?.primary_emp_basic ??
-          employeeData.compensation?.primary_employment_basic ??
-          employeeData.compensation?.primaryEmploymentBasic
-        ),
-        enableEpfEtf: toBool(employeeData.compensation?.enable_epf_etf ?? employeeData.compensation?.enableEpfEtf),
-        otActive: toBool(employeeData.compensation?.ot_active ?? employeeData.compensation?.otActive),
-        otActiveSpecial: toBool(employeeData.compensation?.ot_active_special ?? employeeData.compensation?.otActiveSpecial),
-        earlyDeduction: toBool(employeeData.compensation?.early_deduction ?? employeeData.compensation?.earlyDeduction),
-        incrementActive: toBool(employeeData.compensation?.increment_active ?? employeeData.compensation?.incrementActive),
-        nopayActive: toBool(
-          employeeData.compensation?.active_nopay ??
-          employeeData.compensation?.nopay_active ??
-          employeeData.compensation?.nopayActive
-        ),
-        morningOt: toBool(employeeData.compensation?.ot_morning ?? employeeData.compensation?.morningOt),
+        secondaryEmp: employeeData.compensation?.secondary_emp || false,
+        primaryEmploymentBasic: employeeData.compensation?.primary_emp_basic || false,
+        enableEpfEtf: employeeData.compensation?.enable_epf_etf || false,
+        otActive: employeeData.compensation?.ot_active || false,
+        otActiveSpecial: false,
+        earlyDeduction: employeeData.compensation?.early_deduction || false,
+        incrementActive: employeeData.compensation?.increment_active || false,
+        nopayActive: employeeData.compensation?.active_nopay || false,
+        morningOt: employeeData.compensation?.ot_morning || false,
         ot_morning_rate: employeeData.compensation?.ot_morning_rate || "0",
         ot_night_rate: employeeData.compensation?.ot_night_rate || "0",
-        eveningOt: toBool(employeeData.compensation?.ot_evening ?? employeeData.compensation?.eveningOt),
-        morningOtSpecial: toBool(employeeData.compensation?.ot_morning_special ?? employeeData.compensation?.morningOtSpecial),
+        eveningOt: employeeData.compensation?.ot_evening || false,
+        morningOtSpecial: employeeData.compensation?.ot_morning_special || false,
         ot_morning_rate_special: "0",
         ot_night_rate_special: "0",
-        eveningOtSpecial: toBool(employeeData.compensation?.ot_evening_special ?? employeeData.compensation?.eveningOtSpecial),
-        budgetaryReliefAllowance2015: toBool(
-          employeeData.compensation?.br1 ??
-          employeeData.compensation?.budgetary_relief_allowance_2015 ??
-          employeeData.compensation?.budgetaryReliefAllowance2015
-        ),
-        budgetaryReliefAllowance2016: toBool(
-          employeeData.compensation?.br2 ??
-          employeeData.compensation?.budgetary_relief_allowance_2016 ??
-          employeeData.compensation?.budgetaryReliefAllowance2016
-        ),
-        stamp: toBool(employeeData.compensation?.stamp),
-        paye_active: toBool(
-          employeeData.compensation?.paye_active ?? employeeData.compensation?.payeActive,
-          false
-        ),
-        holiday_processing: toBool(
-          employeeData.compensation?.holiday_processing ?? employeeData.compensation?.holidayProcessing,
-          false
-        ),
-        off_day_processing: toBool(
-          employeeData.compensation?.off_day_processing ?? employeeData.compensation?.offDayProcessing,
-          false
-        ),
+        eveningOtSpecial: employeeData.compensation?.ot_evening_special || false,
+        budgetaryReliefAllowance2015: employeeData.compensation?.br1 || false,
+        budgetaryReliefAllowance2016: employeeData.compensation?.br2 || false,
+        stamp: employeeData.compensation?.stamp || false,
       },
       organization: {
         // Selects use id values — never put designation name in the designation field
@@ -490,6 +447,8 @@ export const EmployeeFormProvider = ({ children }) => {
         companyCode: org.company?.company_code || "",
         departmentName: org.department?.name || "",
         subDepartmentName: org.sub_department?.name || "",
+        branch: org.branch_id != null ? String(org.branch_id) : "",
+        branchName: org.branch?.name || "",
         location: org.location_id != null ? String(org.location_id) : "",
         locationName: org.location?.name || "",
         currentSupervisor: org.current_supervisor || "",
@@ -509,7 +468,12 @@ export const EmployeeFormProvider = ({ children }) => {
         resignationDate: org.date_of_resigning || "",
         resignationLetter: null,
         resignationApproved: false,
-        currentStatus: org.is_active ? 1 : 0,
+        currentStatus:
+          employeeData.is_active === false ||
+          employeeData.is_active === 0 ||
+          employeeData.is_active === "0"
+            ? 0
+            : 1,
         dayOff: org.day_off || "",
         employeeCategory: (() => {
           const raw = String(employeeData.compensation?.employee_category || "")
@@ -550,6 +514,8 @@ export const EmployeeFormProvider = ({ children }) => {
         setIsSubmitting,
         updateDocumentType,
         loadEmployeeData,
+        hilburnHr,
+        setHilburnHr,
       }}
     >
       {children}

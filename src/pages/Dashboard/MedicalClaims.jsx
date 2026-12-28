@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { HeartPulse, Check, X, RefreshCw, Paperclip } from "lucide-react";
 import { mediaUrl } from "../../utils/mediaUrl";
-import { isSafeNavigationUrl, openSafeUrl } from "../../utils/safeUrl";
 import {
   listMedicalClaims,
   medicalClaimBill,
@@ -57,15 +56,21 @@ export default function MedicalClaims() {
     }
   };
 
-  const openBill = async (row) => {
-    const direct = mediaUrl(row.bill_path);
-    if (/^https?:\/\//i.test(String(row.bill_path || "")) && isSafeNavigationUrl(direct)) {
-      openSafeUrl(direct);
+  const openBill = async (row, index = 0) => {
+    const bills = Array.isArray(row.bills) && row.bills.length > 0
+      ? row.bills
+      : row.bill_path
+        ? [{ path: row.bill_path, name: row.bill_name || "Bill" }]
+        : [];
+    const target = bills[index] || bills[0];
+    const direct = mediaUrl(target?.path || row.bill_path);
+    if (/^https?:\/\//i.test(String(target?.path || row.bill_path || ""))) {
+      window.open(direct, "_blank");
       return;
     }
     try {
-      const data = await medicalClaimBill(row.id);
-      if (data.url) openSafeUrl(data.url);
+      const data = await medicalClaimBill(row.id, index);
+      if (data.url) window.open(data.url, "_blank");
     } catch {
       setMsg("Bill file not found");
     }
@@ -89,8 +94,7 @@ export default function MedicalClaims() {
       </form>
       <div className="flex gap-2">
         <select className="border rounded-xl px-3 py-2 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="PENDING">Pending (Admin)</option>
-          <option value="ADMIN_APPROVED">Admin approved (Super Admin)</option>
+          <option value="PENDING">Pending</option>
           <option value="APPROVED">Approved</option>
           <option value="REJECTED">Rejected</option>
           <option value="">All</option>
@@ -120,14 +124,26 @@ export default function MedicalClaims() {
                 <td className="p-3">{row.description || "—"}</td>
                 <td className="p-3">{row.status}</td>
                 <td className="p-3 text-right space-x-1">
-                  {row.bill_path && (
-                    <button type="button" onClick={() => openBill(row)} className="inline-flex p-1.5 rounded-lg bg-slate-50 text-slate-700">
-                      <Paperclip className="w-4 h-4" />
+                  {((Array.isArray(row.bills) && row.bills.length > 0)
+                    ? row.bills
+                    : row.bill_path
+                      ? [{ path: row.bill_path, name: row.bill_name || "Bill" }]
+                      : []
+                  ).map((bill, idx) => (
+                    <button
+                      key={`${row.id}-bill-${idx}`}
+                      type="button"
+                      onClick={() => openBill(row, idx)}
+                      title={bill.name || `Bill ${idx + 1}`}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-50 text-slate-700 text-xs"
+                    >
+                      <Paperclip className="w-3.5 h-3.5" />
+                      {idx + 1}
                     </button>
-                  )}
-                  {(row.status === "PENDING" || row.status === "ADMIN_APPROVED") && (
+                  ))}
+                  {row.status === "PENDING" && (
                     <>
-                      <button type="button" title={row.status === "ADMIN_APPROVED" ? "Final approve" : "Approve"} onClick={() => review(row.id, "APPROVE")} className="inline-flex p-1.5 rounded-lg bg-emerald-50 text-emerald-700"><Check className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => review(row.id, "APPROVE")} className="inline-flex p-1.5 rounded-lg bg-emerald-50 text-emerald-700"><Check className="w-4 h-4" /></button>
                       <button type="button" onClick={() => review(row.id, "REJECT")} className="inline-flex p-1.5 rounded-lg bg-rose-50 text-rose-700"><X className="w-4 h-4" /></button>
                     </>
                   )}

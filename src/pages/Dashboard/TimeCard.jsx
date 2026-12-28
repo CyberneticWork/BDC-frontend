@@ -5,8 +5,6 @@ import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
 import DatePickerInput from '@components/DatePickerInput';
 import HikvisionDevicePanel from '@components/HikvisionDevicePanel';
-import ZktecoDevicePanel from '@components/ZktecoDevicePanel';
-import { devLog } from '../../utils/devLog';
 import hikvisionService from '@services/hikvisionService';
 import useAcl from '../../hooks/useAcl';
 
@@ -70,55 +68,6 @@ const Pagination = ({ page, totalPages, onPageChange }) => {
 // ==============================================================================
 // අලුතින් යාවත්කාලීන කළ කොටස: First IN සහ Last OUT පමණක් තේරීම (මැද IN/OUT අයින් කිරීම)
 // ==============================================================================
-const filterFirstInLastOut = (records) => {
-  if (!Array.isArray(records)) return [];
-
-  const grouped = {};
-  records.forEach((rec) => {
-    // සේවකයාගේ අංකය සහ දිනය අනුව ගෲප් කිරීම
-    const key = `${rec.employee_id || rec.empNo}_${rec.date}`;
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(rec);
-  });
-
-  const finalRecords = [];
-
-  Object.values(grouped).forEach((group) => {
-    // වෙලාව අනුව (time) ascending order එකට හැදීම
-    group.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
-
-    if (group.length === 1) {
-      // දවසටම තියෙන්නේ එකම එක රෙකෝඩ් එකක් නම්, ඒක ගන්නවා
-      finalRecords.push(group[0]);
-      return;
-    }
-
-    // දවසේ පළවෙනියටම කරපු Punch එක (මේක ගොඩක් වෙලාවට IN එකක්)
-    const firstPunch = group[0];
-    finalRecords.push(firstPunch);
-
-    // දවසේ තියෙන OUT Punches ටික විතරක් පෙරලා ගන්නවා
-    const outPunches = group.filter(r =>
-      r.entry === 2 || r.entry === '2' ||
-      r.entry === 0 || r.entry === '0' ||
-      ['OUT', 'EARLY OUT'].includes((r.status || '').toUpperCase())
-    );
-
-    // OUT Punches තියෙනවා නම්, ඒකෙන් අන්තිම OUT එක ගන්නවා
-    if (outPunches.length > 0) {
-      const lastOut = outPunches[outPunches.length - 1];
-      // පළවෙනි Punch එකයි මේ අන්තිම OUT එකයි සමාන නැත්නම් විතරක් Add කරනවා
-      if (lastOut.id !== firstPunch.id) {
-        finalRecords.push(lastOut);
-      }
-    }
-    // OUT එකක් නැතුව IN දෙක තුනක් විතරක් තිබ්බොත්, 
-    // අර පළවෙනි IN එක විතරක් add වෙලා අනිත් IN ටික Main Table එකෙන් හැංගෙනවා!
-  });
-
-  return pairSameDayInOut(finalRecords);
-};
-
 const NEARBY_IN_OUT_MINUTES = 30;
 
 function punchMinutes(time) {
@@ -128,6 +77,14 @@ function punchMinutes(time) {
     .map((n) => Number(n));
   if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return null;
   return parts[0] * 60 + parts[1] + (Number.isFinite(parts[2]) ? parts[2] / 60 : 0);
+}
+
+/** Clock order — never string localeCompare ("18:06" must not sort before "8:09"). */
+function comparePunchTime(a, b) {
+  const am = punchMinutes(a?.time);
+  const bm = punchMinutes(b?.time);
+  if (am != null && bm != null && am !== bm) return am - bm;
+  return String(a?.time || "").localeCompare(String(b?.time || ""));
 }
 
 function isOutPunch(rec) {
@@ -143,7 +100,46 @@ function isOutPunch(rec) {
   );
 }
 
-/** One table row per employee/day: show IN and OUT together when both exist. */
+/**
+ * Keep first + last punch of the day (by clock time).
+ * Middle lunch punches are dropped for the main table.
+ */
+const filterFirstInLastOut = (records) => {
+  if (!Array.isArray(records)) return [];
+
+  const grouped = {};
+  records.forEach((rec) => {
+    const key = `${rec.employee_id || rec.empNo}_${rec.date}`;
+    if (!grouped[key]) grouped[key] = [];
+    grouped[key].push(rec);
+  });
+
+  const finalRecords = [];
+
+  Object.values(grouped).forEach((group) => {
+    group.sort(comparePunchTime);
+
+    if (group.length === 1) {
+      finalRecords.push(group[0]);
+      return;
+    }
+
+    const firstPunch = group[0];
+    const lastPunch = group[group.length - 1];
+    finalRecords.push(firstPunch);
+    if (lastPunch.id !== firstPunch.id) {
+      finalRecords.push(lastPunch);
+    }
+  });
+
+  return pairSameDayInOut(finalRecords);
+};
+
+/**
+ * One table row per employee/day.
+ * Columns always follow clock order: earlier → IN, later → OUT.
+ * (Some synced rows were stored with inverted status; status alone must not swap columns.)
+ */
 function pairSameDayInOut(records) {
   if (!Array.isArray(records)) return [];
 
@@ -156,31 +152,34 @@ function pairSameDayInOut(records) {
 
   const rows = [];
   Object.values(grouped).forEach((group) => {
-    group.sort((a, b) => String(a.time || "").localeCompare(String(b.time || "")));
-    const ins = group.filter((r) => !isOutPunch(r));
-    const outs = group.filter(isOutPunch);
-    const inPunch = ins[0] || (!outs.length ? group[0] : null);
-    const outPunch = outs.length ? outs[outs.length - 1] : null;
+    group.sort(comparePunchTime);
 
-    if (inPunch && outPunch && inPunch.id !== outPunch.id) {
-      const inMin = punchMinutes(inPunch.time);
-      const outMin = punchMinutes(outPunch.time);
+    if (group.length >= 2) {
+      const early = group[0];
+      const late = group[group.length - 1];
+      const inMin = punchMinutes(early.time);
+      const outMin = punchMinutes(late.time);
       const gap = inMin != null && outMin != null ? Math.abs(outMin - inMin) : null;
+      const earlyLabel = isOutPunch(early) ? "IN" : early.status || "IN";
+      const lateLabel = isOutPunch(late) ? late.status || "OUT" : "OUT";
       rows.push({
-        ...inPunch,
-        inTime: inPunch.time,
-        outTime: outPunch.time,
-        time: `${inPunch.time || "—"} – ${outPunch.time || "—"}`,
+        ...early,
+        inTime: early.time,
+        outTime: late.time,
+        time: `${early.time || "—"} – ${late.time || "—"}`,
         inOut: "IN/OUT",
-        pairedOutId: outPunch.id,
+        pairedOutId: late.id,
         nearbyPair: gap != null && gap <= NEARBY_IN_OUT_MINUTES,
         pairMinutes: gap,
-        status: inPunch.status === outPunch.status ? inPunch.status : `${inPunch.status} / ${outPunch.status}`,
+        status:
+          earlyLabel === lateLabel
+            ? earlyLabel
+            : `${earlyLabel} / ${lateLabel}`,
       });
       return;
     }
 
-    const only = inPunch || outPunch || group[0];
+    const only = group[0];
     rows.push({
       ...only,
       inTime: isOutPunch(only) ? "" : only.time,
@@ -194,7 +193,7 @@ function pairSameDayInOut(records) {
     if (a.date !== b.date) return new Date(b.date) - new Date(a.date);
     const emp = String(a.empNo || "").localeCompare(String(b.empNo || ""));
     if (emp !== 0) return emp;
-    return String(a.time || "").localeCompare(String(b.time || ""));
+    return comparePunchTime(a, b);
   });
 }
 // ==============================================================================
@@ -505,7 +504,7 @@ const TimeCard = ({ employeeProfile }) => {
 
   // Handle edit open
   const handleEdit = (record, index) => {
-    devLog('Editing record:', record); // Debug log
+    console.log('Editing record:', record); // Debug log
 
     setEditRecord({ ...record, index });
 
@@ -597,7 +596,7 @@ const TimeCard = ({ employeeProfile }) => {
         reason: (reasonPrompt.value || 'Time card adjusted from Time Card screen').trim(),
       };
 
-      devLog('Saving payload:', payload); // Debug log
+      console.log('Saving payload:', payload); // Debug log
 
       await timeCardService.updateTimeCard(editRecord.id, payload);
 
@@ -1194,7 +1193,6 @@ const TimeCard = ({ employeeProfile }) => {
           <div className="p-4 sm:p-6 lg:p-8">
 
             <HikvisionDevicePanel companies={companies} />
-            <ZktecoDevicePanel companies={companies} />
 
             <div className="mb-4 sm:mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
@@ -2370,7 +2368,7 @@ const TimeCard = () => {
 
   // Handle edit open
   const handleEdit = (record, index) => {
-    devLog('Editing record:', record); // Debug log
+    console.log('Editing record:', record); // Debug log
     
     setEditRecord({ ...record, index });
     

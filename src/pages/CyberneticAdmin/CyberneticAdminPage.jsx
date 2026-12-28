@@ -10,7 +10,6 @@ import {
   uploadCompanyLogo,
 } from "../../services/ApiDataService";
 import {
-  fetchBiometricDevices,
   getCyberneticToken,
   loadCyberneticAdmin,
   loginCyberneticAdmin,
@@ -58,49 +57,27 @@ const OT_HOUR_OPTIONS = [
 ];
 
 const EMPLOYEE_ADDON_PACKS = [
-  ["stamp_duty_paye_holiday", "Stamp/PAYE/Holiday"],
-  ["jaysea_food_salary_process", "Jaysea Food Salary"],
   ["qualifications", "Quals"],
   ["following_qualifications", "Following"],
   ["ol_results", "O/L"],
   ["al_results", "A/L"],
   ["previous_employment", "Prev. employment"],
   ["hr_company_create", "HR adds companies"],
-  ["contract_as_permanent", "Contract = permanent"],
-  ["fish_deduction", "Fish"],
 ];
 
 const packOn = (company, key) =>
   !!(company?.process_config?.[key]?.enabled ?? company?.process_config?.[key] === true);
 
-const PACK_CONFIGS = [
+const FUTURE_CONFIGS = [
   {
     key: "holiday_calendar",
-    formKey: "holiday_calendar",
-    label: "Holiday calendar",
-    summary:
-      "On = holidays entered in Leave Calendar are paid (NoPay skipped; no leave request) and shrink salary working days. Work on a holiday still posts Holiday OT. Off = calendar holidays are not auto-treated as paid.",
-  },
-  {
-    key: "approval_chain",
-    formKey: "approval_chain",
-    label: "Authorize level (Admin → Super Admin)",
-    summary:
-      "On = leave, salary advance, loan, overtime, time card and medical claims need Admin authorize, then Super Admin. If an Admin applies, only Super Admin authorizes. Each step sends a mobile/PC push to the next approver.",
+    label: "Holiday calendar pack",
+    summary: "Public holidays and OT holiday mapping for this company.",
   },
   {
     key: "biometric_map",
-    formKey: "biometric_map",
     label: "Biometric device map",
-    summary:
-      "Only the fingerprint / LiveU / Hikvision clocks you select below appear on this company’s Time Card. Set up each LiveU SenseFP with company + branch and its Branch API key in Time Card first.",
-  },
-  {
-    key: "ui_search",
-    formKey: "ui_search",
-    label: "UI quick search",
-    summary:
-      "Shows a search box on the HR Dashboard so new staff can type a screen name (roster, leave, salary…) and jump straight to that page from a dropdown.",
+    summary: "Bind Hikvision / fingerprint clocks to this tenant.",
   },
 ];
 
@@ -139,17 +116,21 @@ const emptyForm = {
   salary_advance_percent: 50,
   salary_advance_hr_deduct_from: "bonus",
   reland_excel_import: false,
-  fish_deduction: false,
-  stamp_duty_paye_holiday: false,
-  stamp_duty_amount: 25,
-  jaysea_food_salary_process: false,
+  hilburn_hr: false,
+  apit_tax: false,
+  show_covering_in_approvals: false,
+  block_covering_person_leave: false,
+  block_leave_requester_as_covering: false,
+  block_leave_auto_cascade: false,
+  weekly_off_permanent_uncapped: false,
+  weekly_off_non_permanent_uncapped: false,
+  medical_claims_multiple_bills: false,
   qualifications: false,
   ol_results: false,
   al_results: false,
   following_qualifications: false,
   previous_employment: false,
   hr_company_create: false,
-  contract_as_permanent: false,
   medical_annual_quota: 0,
   punch_enabled: false,
   punch_scope: "company",
@@ -159,12 +140,6 @@ const emptyForm = {
   punch_office_name: "",
   punch_require_biometric: true,
   punch_department_ids: [],
-  holiday_calendar: false,
-  approval_chain: false,
-  biometric_map: false,
-  ui_search: false,
-  biometric_zkteco_ids: [],
-  biometric_hikvision_ids: [],
 };
 
 export default function CyberneticAdminPage() {
@@ -182,7 +157,6 @@ export default function CyberneticAdminPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [sessionInfo, setSessionInfo] = useState(null);
-  const [biometricCatalog, setBiometricCatalog] = useState({ zkteco: [], hikvision: [] });
 
   useEffect(() => {
     document.title = "Cybernetic Control Plane";
@@ -232,7 +206,7 @@ export default function CyberneticAdminPage() {
         text:
           err?.response?.data?.message ||
           err?.message ||
-          "The API did not return the company list. Check apiurbanhr is Laravel /api, not the welcome page.",
+          "The API did not return the company list. Check apibdchr.insourceit.cc is Laravel /api, not the welcome page.",
       });
     }
   };
@@ -317,10 +291,18 @@ export default function CyberneticAdminPage() {
         company.process_config?.reland_excel_import?.enabled ??
         company.process_config?.reland_excel_import
       ),
-      fish_deduction: packOn(company, "fish_deduction"),
-      stamp_duty_paye_holiday: packOn(company, "stamp_duty_paye_holiday"),
-      stamp_duty_amount: company.process_config?.stamp_duty_paye_holiday?.stamp_duty_amount ?? company.process_config?.stamp_duty_amount ?? 25,
-      jaysea_food_salary_process: packOn(company, "jaysea_food_salary_process"),
+      hilburn_hr: !!(
+        company.process_config?.hilburn_hr?.enabled ??
+        company.process_config?.hilburn_hr
+      ),
+      apit_tax: packOn(company, "apit_tax"),
+      show_covering_in_approvals: packOn(company, "show_covering_in_approvals"),
+      block_covering_person_leave: packOn(company, "block_covering_person_leave"),
+      block_leave_requester_as_covering: packOn(company, "block_leave_requester_as_covering"),
+      block_leave_auto_cascade: packOn(company, "block_leave_auto_cascade"),
+      weekly_off_permanent_uncapped: packOn(company, "weekly_off_permanent_uncapped"),
+      weekly_off_non_permanent_uncapped: packOn(company, "weekly_off_non_permanent_uncapped"),
+      medical_claims_multiple_bills: packOn(company, "medical_claims_multiple_bills"),
       qualifications: !!(
         company.process_config?.qualifications?.enabled ??
         company.process_config?.qualifications
@@ -330,7 +312,6 @@ export default function CyberneticAdminPage() {
       following_qualifications: packOn(company, "following_qualifications"),
       previous_employment: packOn(company, "previous_employment"),
       hr_company_create: packOn(company, "hr_company_create"),
-      contract_as_permanent: packOn(company, "contract_as_permanent"),
       medical_annual_quota: company.process_config?.medical_claims?.annual_quota || 0,
       salary_advance_percent: company.process_config?.salary_advance?.percent || 50,
       salary_advance_hr_deduct_from:
@@ -343,17 +324,8 @@ export default function CyberneticAdminPage() {
       punch_office_name: company.process_config?.mobile_punch?.officeName || company.name || "",
       punch_require_biometric: company.process_config?.mobile_punch?.requireBiometric !== false,
       punch_department_ids: (company.process_config?.mobile_punch?.department_ids || []).map(Number),
-      holiday_calendar: packOn(company, "holiday_calendar"),
-      approval_chain: packOn(company, "approval_chain"),
-      biometric_map: packOn(company, "biometric_map"),
-      ui_search: packOn(company, "ui_search"),
-      biometric_zkteco_ids: (company.process_config?.biometric_map?.zkteco_device_ids || []).map(Number),
-      biometric_hikvision_ids: (company.process_config?.biometric_map?.hikvision_device_ids || []).map(Number),
     });
     fetchDepartmentsById(company.id).then((rows) => setDepartments(Array.isArray(rows) ? rows : []));
-    fetchBiometricDevices()
-      .then((data) => setBiometricCatalog(data || { zkteco: [], hikvision: [] }))
-      .catch(() => setBiometricCatalog({ zkteco: [], hikvision: [] }));
   };
 
   const startAdd = () => {
@@ -397,19 +369,21 @@ export default function CyberneticAdminPage() {
             hr_deduct_from: form.salary_advance_hr_deduct_from === "basic" ? "basic" : "bonus",
           },
           reland_excel_import: { enabled: !!form.reland_excel_import },
-          fish_deduction: { enabled: !!form.fish_deduction },
-          stamp_duty_paye_holiday: {
-            enabled: !!form.stamp_duty_paye_holiday,
-            stamp_duty_amount: form.stamp_duty_amount !== undefined && form.stamp_duty_amount !== "" ? parseFloat(form.stamp_duty_amount) : 25.0,
-          },
-          jaysea_food_salary_process: { enabled: !!form.jaysea_food_salary_process },
+          hilburn_hr: { enabled: !!form.hilburn_hr },
+          apit_tax: { enabled: !!form.apit_tax },
+          show_covering_in_approvals: { enabled: !!form.show_covering_in_approvals },
+          block_covering_person_leave: { enabled: !!form.block_covering_person_leave },
+          block_leave_requester_as_covering: { enabled: !!form.block_leave_requester_as_covering },
+          block_leave_auto_cascade: { enabled: !!form.block_leave_auto_cascade },
+          weekly_off_permanent_uncapped: { enabled: !!form.weekly_off_permanent_uncapped },
+          weekly_off_non_permanent_uncapped: { enabled: !!form.weekly_off_non_permanent_uncapped },
+          medical_claims_multiple_bills: { enabled: !!form.medical_claims_multiple_bills },
           qualifications: { enabled: !!form.qualifications },
           ol_results: { enabled: !!form.ol_results },
           al_results: { enabled: !!form.al_results },
           following_qualifications: { enabled: !!form.following_qualifications },
           previous_employment: { enabled: !!form.previous_employment },
           hr_company_create: { enabled: !!form.hr_company_create },
-          contract_as_permanent: { enabled: !!form.contract_as_permanent },
           late_grace_nopay: {
             enabled: !!form.late_grace_nopay,
             start_time: form.late_grace_start_time || "07:15",
@@ -431,17 +405,6 @@ export default function CyberneticAdminPage() {
                 ? (form.punch_department_ids || []).map(Number).filter(Boolean)
                 : [],
           },
-          holiday_calendar: { enabled: !!form.holiday_calendar },
-          approval_chain: {
-            enabled: !!form.approval_chain,
-            steps: ["employee", "admin", "super_admin"],
-          },
-          biometric_map: {
-            enabled: !!form.biometric_map,
-            zkteco_device_ids: (form.biometric_zkteco_ids || []).map(Number).filter(Boolean),
-            hikvision_device_ids: (form.biometric_hikvision_ids || []).map(Number).filter(Boolean),
-          },
-          ui_search: { enabled: !!form.ui_search },
         },
       };
       let saved;
@@ -632,8 +595,6 @@ export default function CyberneticAdminPage() {
                   <th className="py-2 pr-3">Leave</th>
                   <th className="py-2 pr-3">Phone punch</th>
                   <th className="py-2 pr-3">Reland Excel</th>
-                  <th className="py-2 pr-3">Holiday calendar</th>
-                  <th className="py-2 pr-3">Authorize level</th>
                   <th className="py-2 pr-3">Employee add-ons</th>
                   <th className="py-2"> </th>
                 </tr>
@@ -725,20 +686,6 @@ export default function CyberneticAdminPage() {
                     <td className="py-3 pr-3 text-xs">
                       {company.process_config?.reland_excel_import?.enabled || company.process_config?.reland_excel_import === true ? (
                         <span className="rounded-full bg-sky-50 px-2 py-0.5 font-semibold text-sky-900">On</span>
-                      ) : (
-                        <span className="text-slate-400">Off</span>
-                      )}
-                    </td>
-                    <td className="py-3 pr-3 text-xs">
-                      {packOn(company, "holiday_calendar") ? (
-                        <span className="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">On</span>
-                      ) : (
-                        <span className="text-slate-400">Off</span>
-                      )}
-                    </td>
-                    <td className="py-3 pr-3 text-xs">
-                      {packOn(company, "approval_chain") ? (
-                        <span className="rounded-full bg-violet-50 px-2 py-0.5 font-semibold text-violet-900">Admin→SA</span>
                       ) : (
                         <span className="text-slate-400">Off</span>
                       )}
@@ -1175,65 +1122,84 @@ export default function CyberneticAdminPage() {
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer">
+            <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={!!form.fish_deduction}
-                onChange={(e) => setForm({ ...form, fish_deduction: e.target.checked })}
+                checked={!!form.hilburn_hr}
+                onChange={(e) => setForm({ ...form, hilburn_hr: e.target.checked })}
               />
               <span>
-                <span className="font-semibold text-slate-900">Fish Deduction</span>
+                <span className="font-semibold text-slate-900">Hilburn HR amendments</span>
                 <span className="block text-xs text-slate-600 mt-0.5">
-                  Unchecked hides the Fish Deduction module. Enable for JC Foods Processing (Pvt) Ltd. to record fish purchases/deductions per employee and automatically deduct FISH on monthly salary slips.
+                  Enables Branch Master, Hilburn employee export presets, New Recruitment / Resignation / Birthday reports,
+                  roster Branch selection, import Branch column, and Compensation without Sports Funds plus an allowance add-on.
+                  After enabling, grant those modules in Access Control.
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50/50 p-3 text-sm cursor-pointer">
+            <label className="flex items-start gap-2 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm cursor-pointer">
               <input
                 type="checkbox"
                 className="mt-1"
-                checked={!!form.stamp_duty_paye_holiday}
-                onChange={(e) => setForm({ ...form, stamp_duty_paye_holiday: e.target.checked })}
-              />
-              <span className="flex-1">
-                <span className="font-semibold text-teal-950">Stamp Duty, PAYE, No-Pay and Off-Day + Holiday Processing</span>
-                <span className="block text-xs text-teal-700 mt-0.5">
-                  Enables employee settings for Stamp Duty, PAYE/APIT tax table calculation, attendance-based Off-Day & Holiday pay (Daily Rate = Basic ÷ 30), and enhanced No-Pay deduction tracking.
-                </span>
-                {form.stamp_duty_paye_holiday && (
-                  <div className="mt-2.5 flex items-center gap-2 pt-2 border-t border-teal-200" onClick={(e) => e.stopPropagation()}>
-                    <span className="text-xs font-semibold text-teal-950">Configured Stamp Duty Deduction:</span>
-                    <div className="flex items-center gap-1">
-                      <span className="text-xs text-teal-800 font-medium">Rs.</span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        className="w-24 px-2 py-1 text-xs border border-teal-300 rounded bg-white text-gray-900 focus:ring-1 focus:ring-teal-500 font-medium"
-                        value={form.stamp_duty_amount ?? 25}
-                        onChange={(e) => setForm({ ...form, stamp_duty_amount: e.target.value })}
-                        placeholder="25.00"
-                      />
-                    </div>
-                  </div>
-                )}
-              </span>
-            </label>
-            <label className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={!!form.jaysea_food_salary_process}
-                onChange={(e) => setForm({ ...form, jaysea_food_salary_process: e.target.checked })}
+                checked={!!form.apit_tax}
+                onChange={(e) => setForm({ ...form, apit_tax: e.target.checked })}
               />
               <span>
-                <span className="font-semibold text-emerald-950">Jaysea Food Salary Process</span>
-                <span className="block text-xs text-emerald-700 mt-0.5">
-                  Applies the 4-step Jaysea Food salary sequence: (1) Gross = Basic + Holiday Pay + Off-Day Pay + Increment - No-Pay; (2) EPF 8%, EPF 12%, ETF 3% on Gross Salary as EPF basis; (3) Deductions (PAYE, Stamp, Advances, Fish) & Allowances; (4) Net Salary = Total Earnings - Total Deductions, formatted into the 3-column Jaysea Food salary slip.
+                <span className="font-semibold text-slate-900">Sri Lanka APIT (PAYE Tax)</span>
+                <span className="block text-xs text-slate-600 mt-0.5">
+                  Apply official Sri Lanka IRD APIT Table No. 01 progressive monthly slabs (LKR 150,000 monthly relief; 6%, 18%, 24%, 30%, 36%) during Salary Processing.
                 </span>
               </span>
             </label>
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 space-y-2">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-700">Leave, Covering &amp; Weekly-Off Rules (Per Company)</p>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.show_covering_in_approvals} onChange={(e) => setForm({ ...form, show_covering_in_approvals: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Display covering person in Supervisor &amp; HR leave approval pages</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.block_covering_person_leave} onChange={(e) => setForm({ ...form, block_covering_person_leave: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Block leave day for covering person</span>
+                  <span className="block text-xs text-slate-600">Prevent an employee from requesting/taking leave on dates they are covering for a colleague.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.block_leave_requester_as_covering} onChange={(e) => setForm({ ...form, block_leave_requester_as_covering: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Block employees on leave from acting as covering person</span>
+                  <span className="block text-xs text-slate-600">Prevent selecting a colleague who already requested or has leave on those dates as covering person.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.block_leave_auto_cascade} onChange={(e) => setForm({ ...form, block_leave_auto_cascade: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Block auto-reducing another leave type when exhausted</span>
+                  <span className="block text-xs text-slate-600">If a leave type balance is finished, block spilling/deducting from another leave type automatically.</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.weekly_off_permanent_uncapped} onChange={(e) => setForm({ ...form, weekly_off_permanent_uncapped: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Weekly off: Permanent 1.5 days/week (no maximum count)</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.weekly_off_non_permanent_uncapped} onChange={(e) => setForm({ ...form, weekly_off_non_permanent_uncapped: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Weekly off: Contract / Intern / Probation 1 day/week (no maximum count)</span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={!!form.medical_claims_multiple_bills} onChange={(e) => setForm({ ...form, medical_claims_multiple_bills: e.target.checked })} />
+                <span>
+                  <span className="font-semibold text-slate-900">Allow multiple medical bill uploads in employee portal</span>
+                </span>
+              </label>
+            </div>
             <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer">
               <input
                 type="checkbox"
@@ -1320,131 +1286,22 @@ export default function CyberneticAdminPage() {
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={!!form.contract_as_permanent}
-                onChange={(e) => setForm({ ...form, contract_as_permanent: e.target.checked })}
-              />
-              <span>
-                <span className="font-semibold text-slate-900">Contract employees follow the permanent process</span>
-                <span className="block text-xs text-slate-600 mt-0.5">
-                  Off = contract employees are kept out of the normal process and appear only in Contract Time Attendance.
-                  On = this company&apos;s contract employees appear everywhere permanent employees do: employee lists, time
-                  cards, attendance and absent reports, overtime, leave, dashboard counts and salary processing.
-                </span>
-              </span>
-            </label>
-            <div className="pt-1 space-y-3">
-              <p className="text-[11px] uppercase tracking-wide text-slate-500">
-                Holiday calendar / Authorize level / attendance packs
-              </p>
-              <p className="text-xs text-slate-600 -mt-1">
-                Turn on <b>Holiday calendar</b> and <b>Authorize level</b> here for this company, then Save.
-              </p>
-              {PACK_CONFIGS.map((option) => (
-                <label
-                  key={option.key}
-                  className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={!!form[option.formKey]}
-                    onChange={(e) => setForm({ ...form, [option.formKey]: e.target.checked })}
-                  />
-                  <span>
-                    <span className="font-semibold text-slate-900">{option.label}</span>
-                    <span className="block text-xs text-slate-600 mt-0.5">{option.summary}</span>
-                  </span>
-                </label>
-              ))}
-
-              {!!form.biometric_map && (
-                <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-3 space-y-3">
-                  <p className="text-sm font-semibold text-slate-800">Fingerprint devices for this company</p>
-                  <p className="text-xs text-slate-600">
-                    Tick clocks that should appear on this company&apos;s Time Card. LiveU SenseFP devices should already
-                    have company + branch and a Branch API key.
-                  </p>
-                  <div>
-                    <p className="text-xs font-semibold text-slate-600 mb-1">ZKTeco / LiveU</p>
-                    <div className="max-h-40 overflow-auto space-y-1 rounded border bg-white p-2">
-                      {(biometricCatalog.zkteco || []).length === 0 && (
-                        <p className="text-xs text-slate-500">No ZKTeco/LiveU devices registered yet.</p>
-                      )}
-                      {(biometricCatalog.zkteco || []).map((d) => {
-                        const checked = (form.biometric_zkteco_ids || []).map(Number).includes(Number(d.id));
-                        return (
-                          <label key={`zk-${d.id}`} className="flex items-start gap-2 text-xs cursor-pointer">
-                            <input
-                              type="checkbox"
-                              className="mt-0.5"
-                              checked={checked}
-                              onChange={(e) => {
-                                const id = Number(d.id);
-                                const cur = (form.biometric_zkteco_ids || []).map(Number);
-                                setForm({
-                                  ...form,
-                                  biometric_zkteco_ids: e.target.checked
-                                    ? [...new Set([...cur, id])]
-                                    : cur.filter((x) => x !== id),
-                                });
-                              }}
-                            />
-                            <span>
-                              <span className="font-medium text-slate-800">{d.name}</span>
-                              <span className="block text-slate-500">
-                                {d.connection_mode === "liveu" ? "LiveU" : "ADMS"} · SN {d.serial_number}
-                                {d.location_name ? ` · ${d.location_name}` : ""}
-                                {d.company_name ? ` · ${d.company_name}` : ""}
-                              </span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-slate-600 mb-1">Hikvision</p>
-                    <div className="max-h-40 overflow-auto space-y-1 rounded border bg-white p-2">
-                      {(biometricCatalog.hikvision || []).length === 0 && (
-                        <p className="text-xs text-slate-500">No Hikvision devices registered yet.</p>
-                      )}
-                      {(biometricCatalog.hikvision || []).map((d) => {
-                        const checked = (form.biometric_hikvision_ids || []).map(Number).includes(Number(d.id));
-                        return (
-                          <label key={`hk-${d.id}`} className="flex items-start gap-2 text-xs cursor-pointer">
-                            <input
-                              type="checkbox"
-                              className="mt-0.5"
-                              checked={checked}
-                              onChange={(e) => {
-                                const id = Number(d.id);
-                                const cur = (form.biometric_hikvision_ids || []).map(Number);
-                                setForm({
-                                  ...form,
-                                  biometric_hikvision_ids: e.target.checked
-                                    ? [...new Set([...cur, id])]
-                                    : cur.filter((x) => x !== id),
-                                });
-                              }}
-                            />
-                            <span>
-                              <span className="font-medium text-slate-800">{d.name}</span>
-                              <span className="block text-slate-500">
-                                Hikvision · SN {d.serial_number}
-                                {d.company_name ? ` · ${d.company_name}` : ""}
-                              </span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
+            <div className="pt-1">
+              <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-2">Coming soon</p>
+              <div className="space-y-2">
+                {FUTURE_CONFIGS.map((option) => (
+                  <label
+                    key={option.key}
+                    className="flex items-start gap-2 rounded-lg border border-dashed border-slate-200 bg-white/70 p-3 text-sm opacity-70"
+                  >
+                    <input type="checkbox" className="mt-1" disabled />
+                    <span>
+                      <span className="font-semibold text-slate-700">{option.label}</span>
+                      <span className="block text-xs text-slate-500 mt-0.5">{option.summary}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
 

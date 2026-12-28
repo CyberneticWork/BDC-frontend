@@ -1,14 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { devLog } from "../../utils/devLog";
-
-function withoutSensitiveDraftFields(data) {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return data;
-  const next = { ...data };
-  if ("password" in next) next.password = "";
-  if ("nic" in next) next.nic = "";
-  if ("nicNumber" in next) next.nicNumber = "";
-  return next;
-}
 
 const MultiStepForm = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -53,15 +43,15 @@ const MultiStepForm = () => {
         const savedStep = localStorage.getItem("multiStepFormStep");
         const savedModalState = localStorage.getItem("multiStepFormModalOpen");
 
-        devLog("📦 Raw saved data:", {
+        console.log("📦 Raw saved data:", {
           savedData,
           savedStep,
           savedModalState,
         });
 
         if (savedData && savedData !== "null") {
-          const parsedData = withoutSensitiveDraftFields(JSON.parse(savedData));
-          devLog("✅ Parsed form data:", parsedData);
+          const parsedData = JSON.parse(savedData);
+          console.log("✅ Parsed form data:", parsedData);
           setFormData(parsedData);
         }
 
@@ -93,13 +83,12 @@ const MultiStepForm = () => {
 
     if (isLocalStorageAvailable()) {
       try {
-        const dataToSave = withoutSensitiveDraftFields(formData);
-        devLog("💾 Saving data to localStorage...", {
-          formData: dataToSave,
+        console.log("💾 Saving data to localStorage...", {
+          formData,
           currentStep,
           isModalOpen,
         });
-        localStorage.setItem("multiStepFormData", JSON.stringify(dataToSave));
+        localStorage.setItem("multiStepFormData", JSON.stringify(formData));
         localStorage.setItem("multiStepFormStep", currentStep.toString());
         localStorage.setItem("multiStepFormModalOpen", isModalOpen.toString());
         console.log("✅ Data saved successfully");
@@ -111,7 +100,7 @@ const MultiStepForm = () => {
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    devLog("📝 Input changed:", {
+    console.log("📝 Input changed:", {
       name,
       value: type === "checkbox" ? checked : value,
     });
@@ -136,7 +125,7 @@ const MultiStepForm = () => {
   };
 
   const handleSubmit = () => {
-    devLog("📤 Form submitted:", withoutSensitiveDraftFields(formData));
+    console.log("📤 Form submitted:", formData);
     alert("Form submitted successfully! Check console for submitted data.");
 
     // Reset form

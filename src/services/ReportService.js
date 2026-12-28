@@ -1,9 +1,17 @@
 import axios from "@utils/axios";
 
-const getMonthlyReportData = async (month, year) => {
+const buildReportParams = (month, year, companyId) => {
+  const params = { month, year };
+  if (companyId !== undefined && companyId !== null && String(companyId).trim() !== "") {
+    params.company_id = String(companyId).trim();
+  }
+  return params;
+};
+
+const getMonthlyReportData = async (month, year, companyId = "") => {
   try {
     const response = await axios.get(`/reports/monthly-data`, {
-      params: { month, year }
+      params: buildReportParams(month, year, companyId),
     });
     return response.data;
   } catch (error) {
@@ -12,10 +20,10 @@ const getMonthlyReportData = async (month, year) => {
   }
 };
 
-const getScheduleReportData = async (month, year) => {
+const getScheduleReportData = async (month, year, companyId = "") => {
   try {
     const response = await axios.get(`/reports/schedule-data`, {
-      params: { month, year }
+      params: buildReportParams(month, year, companyId),
     });
     return response.data;
   } catch (error) {

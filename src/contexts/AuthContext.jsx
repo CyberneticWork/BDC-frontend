@@ -8,7 +8,6 @@ const AuthContext = createContext();
 const MODULE_ALIASES = {
   employeemaster: ["show"],
   show: ["employeemaster"],
-  personalout: ["nopaymanagement"],
 };
 
 function isFullAccessUser(user) {
@@ -16,7 +15,7 @@ function isFullAccessUser(user) {
   return role === "admin" || role === "super_admin" || !!user?.is_super_admin;
 }
 
-export function actionGranted(block, action) {
+function actionGranted(block, action) {
   if (!block || typeof block !== "object") return false;
   if (block[action] || block[`can_${action}`]) return true;
   if (action === "edit" && (block.update || block.add || block.can_edit || block.can_add)) return true;

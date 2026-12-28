@@ -28,6 +28,7 @@ import config from "@src/config";
 import { mediaUrl } from "../../utils/mediaUrl";
 import { fetchCompanies } from "../../services/ApiDataService";
 import BrandLogo from "../../components/BrandLogo";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
 
 const Sidebar = ({
   user,
@@ -51,20 +52,15 @@ const Sidebar = ({
     if (branding?.name) setCompanyName(branding.name);
   }, [branding]);
 
-  const [currentCompany, setCurrentCompany] = useState(null);
-
   useEffect(() => {
     if (isEmployeeUser(user)) return;
     let cancelled = false;
     (async () => {
       const rows = await fetchCompanies();
       const list = Array.isArray(rows) ? rows : [];
-      const active =
-        list.find((row) => (user?.company_id && Number(row.id) === Number(user.company_id)) || row.portal_active) ||
-        list[0];
+      const active = list.find((row) => row.portal_active) || list[0];
       if (cancelled || !active) return;
-      setCurrentCompany(active);
-      if (active.logo_url) setCompanyLogo(active.logo_url);
+      if (active.logo_url) setCompanyLogo(mediaUrl(active.logo_url) || active.logo_url);
       if (active.name) setCompanyName(active.name);
     })();
     return () => {
@@ -106,6 +102,7 @@ const Sidebar = ({
           { id: "show", name: "Show Employee", icon: UserCheck },
           { id: "employeeMaster", name: "Add Employee Master" },
           { id: "departmentMaster", name: "Department Master" },
+          { id: "branchMaster", name: "Branch Master" },
           { id: "shiftTime", name: "Shift Time" },
           { id: "grouproster", name: "Roster" },
           { id: "rosterCalendar", name: "Roster Calendar" },
@@ -120,7 +117,6 @@ const Sidebar = ({
               { id: "createNewDeduction", name: "Deduction" },
               { id: "createNewBonus", name: "Bonus" },
               { id: "dinnerAllowance", name: "Dinner Allowance" },
-              { id: "fishDeduction", name: "Fish Deduction" },
             ],
           },
           {
@@ -138,8 +134,6 @@ const Sidebar = ({
             subItems: [
               { id: "SalaryProcessPage", name: "Salary Process" },
               { id: "SalaryPage", name: "View Salary" },
-              { id: "payeManagement", name: "PAYE Management" },
-              { id: "offDayHolidayManagement", name: "Off-Day & Holiday" },
             ],
           },
           {
@@ -152,7 +146,6 @@ const Sidebar = ({
               { id: "timeCardApproval", name: "Time Card Approval" },
               { id: "monthlyLateDeduction", name: "Monthly Late Deduction" },
               { id: "excessLateReview", name: "Late Over 30 Minutes" },
-              { id: "personalOut", name: "Personal Out" },
               { id: "leaveMaster", name: "Leave Form" },
               { id: "leaveApproval", name: "Leave Approval" },
               { id: "supervisorLeaveApproval", name: "Supervisor Leave Approval" },
@@ -180,6 +173,9 @@ const Sidebar = ({
             icon: FileText,
             subItems: [
               { id: "attendanceReport", name: "Attendance Report" },
+              { id: "newRecruitmentReport", name: "New Recruitment" },
+              { id: "resignationListReport", name: "Resignation List" },
+              { id: "birthdayListReport", name: "Birthday List" },
               { id: "singleEntryReport", name: "Single Entry Report" },
               { id: "absentReport", name: "Absent Report" },
               { id: "shiftHoursReport", name: "Shift Hours Reports" },
@@ -199,7 +195,6 @@ const Sidebar = ({
               { id: "allowancesReport", name: "Allowances Report" },
             ],
           },
-          { id: "userActivityAuditReport", name: "User Activity Audit Report" },
         ],
       },
       {
@@ -253,34 +248,23 @@ const Sidebar = ({
     const isAdmin =
       String(user?.role || "").toLowerCase() === "admin" || !!user?.is_super_admin;
 
+    const hilburnPackOn =
+      !!user?.company_features?.hilburn_hr ||
+      !!user?.is_super_admin ||
+      isHilburnTenantHost();
+    const hilburnPackItems = [
+      "newRecruitmentReport",
+      "resignationListReport",
+      "birthdayListReport",
+    ];
+
     return items
       .map((item) => {
         const alwaysShowItems = ["dashboard", "myProfile", "changePassword"];
         if (alwaysShowItems.includes(item.id)) return item;
+        // Hilburn HR pack reports only show when the company has the pack enabled
+        if (hilburnPackItems.includes(item.id) && !hilburnPackOn) return null;
         if (isAdmin && ["userManagement", "accessControl", "laborManagement"].includes(item.id)) {
-          return item;
-        }
-
-        // Company feature toggle check for Fish Deduction
-        if (item.id === "fishDeduction") {
-          const isFishDeductionOn = !!(
-            user?.is_super_admin ||
-            (currentCompany?.process_config?.fish_deduction?.enabled ??
-              currentCompany?.process_config?.fish_deduction === true)
-          );
-          if (!isFishDeductionOn) return null;
-          if (!hasPermission("fishDeduction", "view")) return null;
-          return item;
-        }
-
-        // Company feature toggle check for Stamp Duty, PAYE, Holiday & Off-Day Processing
-        if (["payeManagement", "offDayHolidayManagement"].includes(item.id)) {
-          const isStampPayeHolidayOn = !!(
-            currentCompany?.process_config?.stamp_duty_paye_holiday?.enabled ??
-            currentCompany?.process_config?.stamp_duty_paye_holiday === true
-          );
-          if (!isStampPayeHolidayOn) return null;
-          if (!hasPermission(item.id, "view")) return null;
           return item;
         }
 
@@ -589,6 +573,7 @@ const Sidebar = ({
         { id: "show", name: "Show Employee", icon: UserCheck },
         { id: "employeeMaster", name: "Add Employee Master" },
         { id: "departmentMaster", name: "Department Master" },
+        { id: "branchMaster", name: "Branch Master" },
         { id: "shiftTime", name: "Shift Time" },
         { id: "grouproster", name: "Roster" },
         { id: "shiftOvertimeRates", name: "Shift OT Rates" },
@@ -618,10 +603,6 @@ const Sidebar = ({
           subItems: [
             { id: "SalaryProcessPage", name: "Salary Process" },
             { id: "SalaryPage", name: "View Salary" },
-            ...(user?.role !== 'employee' ? [
-              { id: "payeManagement", name: "PAYE Management" },
-              { id: "offDayHolidayManagement", name: "Off-Day & Holiday" },
-            ] : []),
             ...(user?.role === 'employee' ? [{ id: "salaryRecords", name: "Salary Records" }] : []),
             ...(user?.role === 'employee' ? [{ id: "downloadSalarySlip", name: "Download Salary Slip" }] : []),
           ],
@@ -635,7 +616,6 @@ const Sidebar = ({
             { id: "lateEarlyApproval", name: "Late / Early Approval" },
             { id: "monthlyLateDeduction", name: "Monthly Late Deduction" },
             { id: "excessLateReview", name: "Late Over 30 Minutes" },
-            { id: "personalOut", name: "Personal Out" },
             { id: "leaveMaster", name: "Leave Form" },
             { id: "leaveApproval", name: "Leave Approval" },
             { id: "supervisorLeaveApproval", name: "Supervisor Leave Approval" },//new one
@@ -658,6 +638,9 @@ const Sidebar = ({
           icon: FileText,
           subItems: [
             { id: "attendanceReport", name: "Attendance Report" },
+            { id: "newRecruitmentReport", name: "New Recruitment" },
+            { id: "resignationListReport", name: "Resignation List" },
+            { id: "birthdayListReport", name: "Birthday List" },
             { id: "singleEntryReport", name: "Single Entry Report" },
             { id: "absentReport", name: "Absent Report" },
             { id: "shiftHoursReport", name: "Shift Hours Reports" },
@@ -770,7 +753,7 @@ const Sidebar = ({
       timecardReports:
         path.includes("timecardReports") ||
         activeItem === "timecardReports" ||
-        ["attendanceReport", "singleEntryReport","absentReport","shiftHoursReport","contractAttendanceReport","dailyOtHoursReport"].includes(activeItem),
+        ["attendanceReport", "newRecruitmentReport", "resignationListReport", "birthdayListReport", "singleEntryReport","absentReport","shiftHoursReport","contractAttendanceReport","dailyOtHoursReport"].includes(activeItem),
       
       // --- අලුතින් එකතු කළ කොටස ---
       salaryReports:

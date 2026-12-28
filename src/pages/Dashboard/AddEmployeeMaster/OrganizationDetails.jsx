@@ -16,6 +16,7 @@ import {
 import {
   fetchCompanies,
   fetchLocations,
+  fetchBranches,
   fetchDepartmentsById,
   fetchSubDepartmentsById,
   fetchDesignations,
@@ -24,6 +25,7 @@ import {
 import { useEmployeeForm } from "@contexts/EmployeeFormContext";
 import FieldError from "@components/ErrorMessage/FieldError";
 import DatePickerInput from "../../../components/DatePickerInput";
+import { usesHilburnHrMode } from "@utils/hilburnHr";
 
 const sameId = (a, b) =>
   a !== "" && a != null && b !== "" && b != null && String(a) === String(b);
@@ -51,6 +53,8 @@ const OrganizationDetails = ({ onNext, onPrevious }) => {
   const [subDepartments, setSubDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [isLoadingBranches, setIsLoadingBranches] = useState(false);
 
   // Toggle state
   const [toggleStates, setToggleStates] = useState({
@@ -279,6 +283,41 @@ const OrganizationDetails = ({ onNext, onPrevious }) => {
     };
   }, [formData.organization.company]);
 
+  useEffect(() => {
+    const companyId = formData.organization.company;
+    if (!companyId) {
+      setBranches([]);
+      return;
+    }
+    let cancelled = false;
+    setIsLoadingBranches(true);
+    fetchBranches(companyId, true)
+      .then((rows) => {
+        if (cancelled) return;
+        let list = Array.isArray(rows) ? [...rows] : [];
+        const branchId = orgRef.current?.branch;
+        if (branchId && !list.some((b) => sameId(b.id, branchId))) {
+          list = [
+            {
+              id: branchId,
+              name: orgRef.current?.branchName || `Branch #${branchId}`,
+            },
+            ...list,
+          ];
+        }
+        setBranches(list);
+      })
+      .catch(() => {
+        if (!cancelled) setBranches([]);
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingBranches(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.organization.company]);
+
   // Load sub-departments when department is selected
   useEffect(() => {
     if (formData.organization.department) {
@@ -332,8 +371,19 @@ const OrganizationDetails = ({ onNext, onPrevious }) => {
         departmentName: "",
         subDepartment: "",
         subDepartmentName: "",
+        branch: "",
+        branchName: "",
         location: "",
         locationName: "",
+      });
+      return;
+    }
+
+    if (name === "branch") {
+      const selected = branches.find((b) => sameId(b.id, parsedValue));
+      updateFormData("organization", {
+        branch: selected?.id != null ? String(selected.id) : "",
+        branchName: selected?.name || "",
       });
       return;
     }
@@ -581,6 +631,54 @@ const OrganizationDetails = ({ onNext, onPrevious }) => {
                 <FieldError error={errors.organization?.subDepartment} />
               </div>
             </div>
+
+            {(() => {
+              const selectedCompany = companies.find((c) =>
+                sameId(c.id, formData.organization.company)
+              );
+              const showBranch =
+                !!formData.organization.company &&
+                (usesHilburnHrMode({ company: selectedCompany }) ||
+                  branches.length > 0);
+              if (!showBranch) return null;
+              return (
+                <div className="mb-4">
+                  <label className="text-gray-700 font-medium mb-2 flex items-center gap-1">
+                    <Building2 className="text-gray-500" size={16} />
+                    Branch
+                  </label>
+                  <select
+                    name="branch"
+                    value={formData.organization.branch || ""}
+                    onChange={handleChange}
+                    disabled={!formData.organization.company || isLoadingBranches}
+                    className={`w-full pl-8 pr-3 py-2 border ${
+                      errors.organization?.branch
+                        ? "border-red-500"
+                        : "border-gray-300"
+                    } rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                      !formData.organization.company || isLoadingBranches
+                        ? "bg-gray-100 cursor-not-allowed"
+                        : ""
+                    }`}
+                  >
+                    <option value="">
+                      {isLoadingBranches
+                        ? "Loading branches…"
+                        : branches.length === 0
+                          ? "No branches — add them in Branch Master"
+                          : "Select Branch"}
+                    </option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={String(b.id)}>
+                        {b.code ? `${b.code} — ${b.name}` : b.name}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError error={errors.organization?.branch} />
+                </div>
+              );
+            })()}
 
             {/* Location */}
             <div className="mb-4">
@@ -1143,6 +1241,68 @@ const OrganizationDetails = ({ onNext, onPrevious }) => {
                 />
               </div>
               <FieldError error={errors.organization?.confirmationDate} />
+            </div>
+
+            {/* Employment Status */}
+            <div className="md:w-1/2">
+              <label className="text-gray-700 font-medium flex items-center gap-1 mb-2">
+                {Number(formData.organization.currentStatus) === 1 ? (
+                  <CheckCircle className="text-green-600" size={16} />
+                ) : (
+                  <XCircle className="text-red-500" size={16} />
+                )}
+                Employment Status
+              </label>
+              <div className="flex items-center gap-3">
+                <select
+                  name="currentStatus"
+                  value={Number(formData.organization.currentStatus) === 0 ? 0 : 1}
+                  onChange={(e) => {
+                    const next = Number(e.target.value) === 1 ? 1 : 0;
+                    updateFormData("organization", {
+                      currentStatus: next,
+                      ...(next === 0
+                        ? {
+                            resignationDate:
+                              formData.organization.resignationDate ||
+                              new Date().toISOString().slice(0, 10),
+                          }
+                        : {}),
+                    });
+                    if (errors.organization?.currentStatus) {
+                      clearFieldError("organization", "currentStatus");
+                    }
+                  }}
+                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                    Number(formData.organization.currentStatus) === 0
+                      ? "border-red-300 bg-red-50 text-red-800"
+                      : "border-green-300 bg-green-50 text-green-800"
+                  }`}
+                >
+                  <option value={1}>Active</option>
+                  <option value={0}>Inactive</option>
+                </select>
+              </div>
+              {Number(formData.organization.currentStatus) === 0 && (
+                <div className="mt-3">
+                  <label className="text-sm text-gray-600 mb-1 block">
+                    Resignation / last working date
+                  </label>
+                  <div className="relative">
+                    <DatePickerInput
+                      name="resignationDate"
+                      value={formData.organization.resignationDate || ""}
+                      onChange={handleChange}
+                      className="w-full pl-8 pr-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                    <Calendar className="absolute left-2 top-2.5 text-gray-400" size={16} />
+                  </div>
+                  <p className="text-xs text-red-600 mt-1">
+                    Inactive employees are hidden from rosters and other screens, and cannot log in.
+                  </p>
+                </div>
+              )}
+              <FieldError error={errors.organization?.currentStatus} />
             </div>
           </div>
         </div>

@@ -1,5 +1,4 @@
 import axios from "@utils/axios";
-import { devLog } from "../utils/devLog";
 import { uploadToFirebase } from "./firebaseStorage";
 
 async function appendEmployeeMedia(formData, submissionData) {
@@ -133,7 +132,7 @@ const employeeService = {
         }
       );
 
-      devLog("Update response:", JSON.stringify(response.data, null, 2));
+      console.log("Update response:", JSON.stringify(response.data, null, 2));
       return response.data;
     } catch (error) {
       console.error("Update error:", error);
@@ -183,20 +182,35 @@ const employeeService = {
     }
   },
 
-  async getEmployees() {
-    return this.fetchEmployees();
-  },
-
-  async fetchEmployeesForTable(page = 1, perPage = 10, search = "") {
+  async fetchEmployeesForTable(
+    page = 1,
+    perPage = 10,
+    search = "",
+    status = "active",
+    { joinedFrom = "", joinedTo = "" } = {}
+  ) {
     try {
-      const response = await axios.get(
-        `/emp/table?page=${page}&per_page=${perPage}&search=${search}`
-      );
+      const params = new URLSearchParams({
+        page: String(page),
+        per_page: String(perPage),
+        search: search || "",
+        status: status || "active",
+      });
+      if (joinedFrom) params.set("joined_from", joinedFrom);
+      if (joinedTo) params.set("joined_to", joinedTo);
+      const response = await axios.get(`/emp/table?${params.toString()}`);
       return response.data;
     } catch (error) {
       console.error("Error fetching employees:", error);
-      return [];
+      return { data: [], total: 0 };
     }
+  },
+
+  async fetchHilburnExport({ preset = "attendance_sheet", companyId = null } = {}) {
+    const params = { preset };
+    if (companyId) params.company_id = companyId;
+    const response = await axios.get("/employees/report/hilburn", { params });
+    return response.data;
   },
 
   async fetchEmployeeById(id) {
@@ -274,10 +288,24 @@ const employeeService = {
   async importMasterExcel(file) {
     const form = new FormData();
     form.append("file", file);
-    const response = await axios.post("/employees/import-excel", form, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
-    return response.data;
+    try {
+      const response = await axios.post("/employees/import-excel", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+      });
+      return response.data;
+    } catch (error) {
+      const data = error?.response?.data;
+      // Backend may return 422 with per-row details — still show them in the UI.
+      if (data && (Array.isArray(data.details) || data.failed != null || data.created != null)) {
+        return data;
+      }
+      const message =
+        data?.message ||
+        error.message ||
+        "Could not import the Excel file.";
+      throw Object.assign(new Error(message), { response: error.response });
+    }
   },
 };
 

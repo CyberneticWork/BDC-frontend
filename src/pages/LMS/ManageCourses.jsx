@@ -19,7 +19,6 @@ import LMSService from "../../services/LMSService";
 import UserManagementService from "../../services/UserManagementService";
 import { useAuth } from "../../contexts/AuthContext";
 import Swal from "sweetalert2";
-import { openSafeUrl } from "../../utils/safeUrl";
 
 const ManageCourses = ({ onViewCourse }) => {
   const { user } = useAuth();
@@ -1041,7 +1040,7 @@ const ManageCourses = ({ onViewCourse }) => {
                               </span>
                             </div>
                             <button
-                              onClick={() => openSafeUrl(module.path)}
+                              onClick={() => window.open(module.path, "_blank")}
                               className="text-blue-600 hover:text-blue-800 text-sm underline"
                             >
                               View File

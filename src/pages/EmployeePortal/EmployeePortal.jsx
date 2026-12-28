@@ -15,6 +15,9 @@ import {
   FileText,
   Landmark,
   LayoutDashboard,
+  CalendarDays,
+  HeartPulse,
+  Briefcase,
 } from "lucide-react";
 import {
   attachLeaveEvidence,
@@ -22,6 +25,7 @@ import {
   getCoveringColleagues,
   getMyAdvances,
   getMyAttendance,
+  getMyLeaveCalendar,
   getMyLeaves,
   getMyNopay,
   getMyNotices,
@@ -29,17 +33,25 @@ import {
   getMyPunch,
   getMyResignations,
   getMySalary,
+  getMyShifts,
   getPortalHome,
   punchFromPhone,
   submitAdvance,
   submitLeave,
   submitResignation,
 } from "../../services/EmployeePortalService";
+import {
+  getMyMedicalClaims,
+  getMyWeeklyOffs,
+  submitMedicalClaim,
+  submitWeeklyOff,
+} from "../../services/BenefitPackService";
 import { logout } from "../../services/AuthService";
 import { clearSession, getToken } from "../../services/TokenService";
 import useSessionGuard, { resetToLogin } from "../../hooks/useSessionGuard";
 import { clearUser, getUser, canUseEmployeePortal, canUseHrDesk, enterEmployeePortal, enterHrDesk } from "../../services/UserService";
 import NotificationBell from "../../components/NotificationBell";
+import NotificationService from "../../services/NotificationService";
 import { downloadPayslip, downloadPayslips } from "../../utils/payslipPdf";
 import { getMyLoans, submitLoanRequest } from "../../services/LoanService";
 
@@ -175,6 +187,17 @@ export default function EmployeePortal() {
     installment_deduct_from: "bonus",
     reason: "",
   });
+  const [myShifts, setMyShifts] = useState([]);
+  const [calendarData, setCalendarData] = useState({ holidays: [], leaves: [] });
+  const [weeklyOffData, setWeeklyOffData] = useState({ balance: null, items: [], schedule: [] });
+  const [weeklyOffForm, setWeeklyOffForm] = useState({ off_date: "", day_type: "FULL", reason: "" });
+  const [medicalClaimsData, setMedicalClaimsData] = useState({
+    quota: null,
+    multipleBillsEnabled: false,
+    items: [],
+  });
+  const [medicalClaimForm, setMedicalClaimForm] = useState({ amount: "", description: "" });
+  const [medicalClaimFiles, setMedicalClaimFiles] = useState([]);
 
   const initials = useMemo(() => {
     const n = home?.employee?.fullName || user?.name || "EP";
@@ -213,11 +236,47 @@ export default function EmployeePortal() {
     }
   };
 
+  const showDeviceAlert = (title, body) => {
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      try {
+        new Notification(title, { body, icon: "/vite.svg" });
+      } catch {
+        /* ignore */
+      }
+    }
+    if (navigator.serviceWorker?.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: "notify", title, body });
+    }
+  };
+
   const enableMobileAlerts = async () => {
     try {
+      if ("serviceWorker" in navigator) {
+        await navigator.serviceWorker.register("/sw-hr.js");
+      }
+      if (typeof Notification !== "undefined" && Notification.permission === "default") {
+        await Notification.requestPermission();
+      }
       getMyNotices().then((d) => setNotices(d.items || [])).catch(() => {});
-      const { startPushAlerts } = await import("../../utils/pushAlerts");
-      return await startPushAlerts();
+      const seenKey = "hr_notice_seen";
+      const poll = async () => {
+        try {
+          const list = await NotificationService.getNotifications(12);
+          const latest = list?.[0];
+          const last = Number(localStorage.getItem(seenKey) || 0);
+          if (latest?.id && Number(latest.id) > last) {
+            if (last > 0) {
+              showDeviceAlert(latest.title || "HR notice", latest.message || "");
+            }
+            localStorage.setItem(seenKey, String(latest.id));
+          }
+        } catch {
+          /* ignore */
+        }
+      };
+      poll();
+      const timer = setInterval(poll, 25000);
+      return () => clearInterval(timer);
     } catch {
       /* ignore */
     }
@@ -284,16 +343,52 @@ export default function EmployeePortal() {
   }, [punch?.latitude, punch?.longitude, punch?.radiusMeters]);
 
   useEffect(() => {
+    const activeDates =
+      view === "medical"
+        ? { leave_from: medicalForm.leave_from, leave_to: medicalForm.leave_to }
+        : { leave_from: leaveForm.leave_from, leave_to: leaveForm.leave_to };
     if (view === "leave" || view === "medical") {
       getMyLeaves().then((d) => setLeaveHistory(d.items || [])).catch(() => flash(false, "Could not load leave"));
-      getCoveringColleagues()
+      getCoveringColleagues({
+        ...(activeDates.leave_from ? { leave_from: activeDates.leave_from } : {}),
+        ...(activeDates.leave_to ? { leave_to: activeDates.leave_to } : {}),
+      })
         .then((d) => setColleagues(d.items || []))
         .catch(() => flash(false, "Could not load covering-person list"));
     }
     if (view === "advance") getMyAdvances().then((d) => setAdvances(d.items || [])).catch(() => flash(false, "Could not load advances"));
     if (view === "time") {
       loadPunch();
-      getMyAttendance({ month, year }).then((d) => setAttendance(d.items || [])).catch(() => flash(false, "Could not load attendance"));
+      Promise.all([
+        getMyAttendance({ month, year }),
+        getMyShifts({ month, year }),
+      ])
+        .then(([att, sh]) => {
+          setAttendance(att.items || []);
+          setMyShifts(sh.items || []);
+        })
+        .catch(() => flash(false, "Could not load attendance"));
+    }
+    if (view === "calendar") {
+      getMyLeaveCalendar({ month, year })
+        .then((d) => setCalendarData({ holidays: d.holidays || [], leaves: d.leaves || [] }))
+        .catch(() => flash(false, "Could not load leave calendar"));
+    }
+    if (view === "weeklyoff") {
+      getMyWeeklyOffs()
+        .then((d) => setWeeklyOffData({ balance: d.balance || null, items: d.items || [], schedule: d.schedule || [] }))
+        .catch(() => flash(false, "Could not load weekly off balance"));
+    }
+    if (view === "claims") {
+      getMyMedicalClaims()
+        .then((d) =>
+          setMedicalClaimsData({
+            quota: d.quota || null,
+            multipleBillsEnabled: Boolean(d.multipleBillsEnabled),
+            items: d.items || [],
+          })
+        )
+        .catch(() => flash(false, "Could not load medical claims"));
     }
     if (view === "pay") {
       Promise.all([getMyOvertime({ month, year }), getMyNopay({ month, year }), getMySalary()])
@@ -313,7 +408,16 @@ export default function EmployeePortal() {
     if (view === "loan") {
       getMyLoans().then((d) => setLoans(d.items || [])).catch(() => flash(false, "Could not load loans"));
     }
-  }, [view, month, year, home?.leaveWorkflow]);
+  }, [
+    view,
+    month,
+    year,
+    home?.leaveWorkflow,
+    leaveForm.leave_from,
+    leaveForm.leave_to,
+    medicalForm.leave_from,
+    medicalForm.leave_to,
+  ]);
 
   const handleLogout = async () => {
     try {
@@ -542,13 +646,70 @@ export default function EmployeePortal() {
 
   const searchCovering = async () => {
     try {
-      const d = await getCoveringColleagues(coveringFilter.trim() ? { q: coveringFilter.trim() } : {});
+      const activeDates =
+        view === "medical"
+          ? { leave_from: medicalForm.leave_from, leave_to: medicalForm.leave_to }
+          : { leave_from: leaveForm.leave_from, leave_to: leaveForm.leave_to };
+      const params = {
+        ...(coveringFilter.trim() ? { q: coveringFilter.trim() } : {}),
+        ...(activeDates.leave_from ? { leave_from: activeDates.leave_from } : {}),
+        ...(activeDates.leave_to ? { leave_to: activeDates.leave_to } : {}),
+      };
+      const d = await getCoveringColleagues(params);
       setColleagues(d.items || []);
       if (!(d.items || []).length) {
-        flash(false, "No covering person matched that search.");
+        flash(false, "No available covering person matched that search for the selected dates.");
       }
     } catch (err) {
       flash(false, apiErrorText(err, "Could not search covering person"));
+    }
+  };
+
+  const onSubmitWeeklyOff = async (e) => {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      await submitWeeklyOff(weeklyOffForm);
+      flash(true, "Weekly off request submitted");
+      setWeeklyOffForm({ off_date: "", day_type: "FULL", reason: "" });
+      const d = await getMyWeeklyOffs();
+      setWeeklyOffData({ balance: d.balance || null, items: d.items || [], schedule: d.schedule || [] });
+    } catch (err) {
+      flash(false, apiErrorText(err, "Could not submit weekly off request"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onSubmitMedicalClaim = async (e) => {
+    e.preventDefault();
+    try {
+      setSaving(true);
+      const fd = new FormData();
+      fd.append("amount", medicalClaimForm.amount);
+      if (medicalClaimForm.description) fd.append("description", medicalClaimForm.description);
+      const multi = Boolean(medicalClaimsData.multipleBillsEnabled || home?.multipleMedicalBillsEnabled);
+      if (medicalClaimFiles.length) {
+        if (multi) {
+          medicalClaimFiles.forEach((f) => fd.append("bills[]", f));
+        } else {
+          fd.append("bill", medicalClaimFiles[0]);
+        }
+      }
+      await submitMedicalClaim(fd);
+      flash(true, "Medical claim submitted");
+      setMedicalClaimForm({ amount: "", description: "" });
+      setMedicalClaimFiles([]);
+      const d = await getMyMedicalClaims();
+      setMedicalClaimsData({
+        quota: d.quota || null,
+        multipleBillsEnabled: Boolean(d.multipleBillsEnabled),
+        items: d.items || [],
+      });
+    } catch (err) {
+      flash(false, apiErrorText(err, "Could not submit medical claim"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -724,7 +885,10 @@ export default function EmployeePortal() {
         <div className="max-w-5xl mx-auto px-4 pb-3 flex flex-wrap gap-2">
           {navBtn("home", "Home", Home)}
           {navBtn("leave", "Leave", Calendar)}
+          {navBtn("calendar", "Calendar", CalendarDays)}
           {home?.medicalLeaveEnabled ? navBtn("medical", "Medical", Stethoscope) : null}
+          {home?.weeklyOffEnabled ? navBtn("weeklyoff", "Weekly Off", Briefcase) : null}
+          {home?.medicalClaimsEnabled ? navBtn("claims", "Medical Claims", HeartPulse) : null}
           {navBtn("resign", "Resign", FileText)}
           {navBtn("loan", "Loan", Landmark)}
           {navBtn("advance", "Advance", Wallet)}
@@ -770,6 +934,18 @@ export default function EmployeePortal() {
                   </div>
                 ))}
               </dl>
+              {!!home?.todayShifts?.length && (
+                <div className="px-5 py-4 border-t bg-teal-50/50">
+                  <p className="text-[11px] uppercase tracking-wide text-teal-700 font-semibold mb-2">Today&apos;s Shift</p>
+                  <div className="flex flex-wrap gap-2">
+                    {home.todayShifts.map((s) => (
+                      <span key={s.id} className="rounded-xl bg-white border border-teal-200 text-teal-900 px-3 py-1.5 text-xs font-semibold">
+                        {s.shift_name} ({s.shift_code}): {s.start_time || "—"} – {s.end_time || "—"}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               {!!leaveBalances.length && (
                 <div className="px-5 py-4 border-t">
                   <p className="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-2">Leave balance</p>
@@ -815,7 +991,7 @@ export default function EmployeePortal() {
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <button type="button" onClick={() => setView("leave")} className="text-left bg-white rounded-2xl p-4 border-2 border-teal-200">
-                <strong>Request leave</strong>
+                <strong>Leave Application</strong>
                 <p className="text-sm text-slate-500 mt-1">Annual, casual, short and no-pay. You cannot edit HR records.</p>
               </button>
               {home?.medicalLeaveEnabled ? (
@@ -847,7 +1023,7 @@ export default function EmployeePortal() {
           </section>
         ) : view === "leave" ? (
           <section className="space-y-4">
-            <h2 className="text-xl font-bold">Request leave</h2>
+            <h2 className="text-xl font-bold">Leave Application &amp; Balances</h2>
             <form className="bg-white rounded-2xl p-5 border space-y-3" onSubmit={onSubmitLeave}>
               <select className="w-full border rounded-xl px-3 py-2" value={leaveForm.leave_type} onChange={(e) => setLeaveForm({ ...leaveForm, leave_type: e.target.value })}>
                 {LEAVE_TYPES.map((t) => <option key={t}>{t}</option>)}
@@ -865,7 +1041,7 @@ export default function EmployeePortal() {
               <textarea className="w-full border rounded-xl px-3 py-2" rows="3" required placeholder="Reason" value={leaveForm.reason} onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })} />
               <button className="px-4 py-2 rounded-xl bg-teal-700 text-white font-semibold" disabled={saving}>Submit leave request</button>
             </form>
-            <h3 className="font-bold">My requests</h3>
+            <h3 className="font-bold">My Leave Requests</h3>
             {(leaveHistory || []).filter((row) => !String(row.leave_type || "").toLowerCase().includes("medical")).map((row) => (
               <article key={row.id} className="bg-white rounded-2xl p-4 border flex justify-between gap-3">
                 <div>
@@ -1046,9 +1222,170 @@ export default function EmployeePortal() {
             ))}
             {!advances.length && <p className="text-slate-500 text-sm">No advance requests yet.</p>}
           </section>
+        ) : view === "calendar" ? (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xl font-bold">Leave Calendar</h2>
+              <div className="flex gap-2">
+                <select className="border rounded-xl px-2 py-1" value={month} onChange={(e) => setMonth(Number(e.target.value))}>
+                  {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                </select>
+                <input className="border rounded-xl px-2 py-1 w-24" type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} />
+              </div>
+            </div>
+            <div className="bg-white rounded-2xl p-4 border space-y-2">
+              <h3 className="font-bold text-sm text-slate-700">Holidays</h3>
+              {(calendarData.holidays || []).map((h) => (
+                <div key={h.id} className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-sm">
+                  <div>
+                    <strong>{h.title}</strong>
+                    {h.description ? <p className="text-xs text-slate-500">{h.description}</p> : null}
+                  </div>
+                  <span className="text-xs font-semibold text-amber-800">{h.start_date}{h.end_date && h.end_date !== h.start_date ? ` – ${h.end_date}` : ""}</span>
+                </div>
+              ))}
+              {!(calendarData.holidays || []).length && <p className="text-xs text-slate-500">No holidays this month.</p>}
+            </div>
+            <div className="bg-white rounded-2xl p-4 border space-y-2">
+              <h3 className="font-bold text-sm text-slate-700">Scheduled &amp; Approved Leaves</h3>
+              {(calendarData.leaves || []).map((lv) => (
+                <div key={lv.id} className={`flex items-center justify-between rounded-xl px-3 py-2 border text-sm ${lv.is_mine ? "bg-teal-50 border-teal-200" : "bg-slate-50"}`}>
+                  <div>
+                    <strong>{lv.employee_name}{lv.is_mine ? " (You)" : ""}</strong>
+                    <p className="text-xs text-slate-500">{lv.leave_type} · {lv.start_date} – {lv.end_date}</p>
+                  </div>
+                  <span className={`text-xs font-semibold px-2 py-1 rounded-full ${statusClass(lv.status)}`}>{lv.status}</span>
+                </div>
+              ))}
+              {!(calendarData.leaves || []).length && <p className="text-xs text-slate-500">No leave entries in this month.</p>}
+            </div>
+          </section>
+        ) : view === "weeklyoff" ? (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold">Weekly Off Bank</h2>
+            {weeklyOffData.balance && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Band / Rate</p>
+                  <p className="text-base font-bold">{weeklyOffData.balance.band || "Standard"} ({weeklyOffData.balance.weekly_rate}/wk)</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Max Bank</p>
+                  <p className="text-base font-bold">{weeklyOffData.balance.uncapped || weeklyOffData.balance.max_bank === null ? "Uncapped" : weeklyOffData.balance.max_bank}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Earned / Used</p>
+                  <p className="text-base font-bold">{weeklyOffData.balance.earned} / {weeklyOffData.balance.used}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border border-teal-200 bg-teal-50/40">
+                  <p className="text-[11px] uppercase text-teal-700 font-semibold">Available</p>
+                  <p className="text-xl font-bold text-teal-900">{weeklyOffData.balance.available}</p>
+                </div>
+              </div>
+            )}
+            <form className="bg-white rounded-2xl p-5 border space-y-3" onSubmit={onSubmitWeeklyOff}>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <input className="border rounded-xl px-3 py-2" type="date" required value={weeklyOffForm.off_date} onChange={(e) => setWeeklyOffForm({ ...weeklyOffForm, off_date: e.target.value })} />
+                <select className="border rounded-xl px-3 py-2" value={weeklyOffForm.day_type} onChange={(e) => setWeeklyOffForm({ ...weeklyOffForm, day_type: e.target.value })}>
+                  <option value="FULL">Full day (1.0)</option>
+                  <option value="HALF">Half day (0.5)</option>
+                </select>
+              </div>
+              <textarea className="w-full border rounded-xl px-3 py-2" rows="2" placeholder="Reason (optional)" value={weeklyOffForm.reason} onChange={(e) => setWeeklyOffForm({ ...weeklyOffForm, reason: e.target.value })} />
+              <button className="px-4 py-2 rounded-xl bg-teal-700 text-white font-semibold" disabled={saving}>Request Weekly Off</button>
+            </form>
+            <h3 className="font-bold">Weekly Off Requests</h3>
+            {(weeklyOffData.items || []).map((row) => (
+              <article key={row.id} className="bg-white rounded-2xl p-4 border flex justify-between gap-3">
+                <div>
+                  <strong>{row.off_date} ({row.day_type})</strong>
+                  <p className="text-sm text-slate-500">{row.reason || "—"}</p>
+                </div>
+                <span className={`self-start text-xs font-semibold px-2 py-1 rounded-full ${statusClass(row.status)}`}>{row.status}</span>
+              </article>
+            ))}
+            {!(weeklyOffData.items || []).length && <p className="text-slate-500 text-sm">No weekly off requests yet.</p>}
+          </section>
+        ) : view === "claims" ? (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold">Medical Claims</h2>
+            {medicalClaimsData.quota && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Allocated</p>
+                  <p className="text-base font-bold">{money(medicalClaimsData.quota.allocated)}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Approved</p>
+                  <p className="text-base font-bold">{money(medicalClaimsData.quota.approved)}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border">
+                  <p className="text-[11px] uppercase text-slate-400 font-semibold">Pending</p>
+                  <p className="text-base font-bold">{money(medicalClaimsData.quota.pending)}</p>
+                </div>
+                <div className="bg-white rounded-2xl p-4 border border-teal-200 bg-teal-50/40">
+                  <p className="text-[11px] uppercase text-teal-700 font-semibold">Available</p>
+                  <p className="text-lg font-bold text-teal-900">{money(medicalClaimsData.quota.available)}</p>
+                </div>
+              </div>
+            )}
+            <form className="bg-white rounded-2xl p-5 border space-y-3" onSubmit={onSubmitMedicalClaim}>
+              <input className="w-full border rounded-xl px-3 py-2" type="number" min="1" step="0.01" required placeholder="Claim amount" value={medicalClaimForm.amount} onChange={(e) => setMedicalClaimForm({ ...medicalClaimForm, amount: e.target.value })} />
+              <textarea className="w-full border rounded-xl px-3 py-2" rows="2" placeholder="Description / details" value={medicalClaimForm.description} onChange={(e) => setMedicalClaimForm({ ...medicalClaimForm, description: e.target.value })} />
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Medical Bill{(medicalClaimsData.multipleBillsEnabled || home?.multipleMedicalBillsEnabled) ? "(s) — multiple files allowed" : ""}
+                </label>
+                <input
+                  className="w-full border rounded-xl px-3 py-2 text-sm"
+                  type="file"
+                  multiple={Boolean(medicalClaimsData.multipleBillsEnabled || home?.multipleMedicalBillsEnabled)}
+                  accept=".pdf,image/*"
+                  onChange={(e) => setMedicalClaimFiles(Array.from(e.target.files || []))}
+                />
+                {!!medicalClaimFiles.length && (
+                  <p className="text-xs text-slate-500 mt-1">Selected ({medicalClaimFiles.length}): {medicalClaimFiles.map((f) => f.name).join(", ")}</p>
+                )}
+              </div>
+              <button className="px-4 py-2 rounded-xl bg-teal-700 text-white font-semibold" disabled={saving}>Submit Medical Claim</button>
+            </form>
+            <h3 className="font-bold">My Medical Claims</h3>
+            {(medicalClaimsData.items || []).map((row) => (
+              <article key={row.id} className="bg-white rounded-2xl p-4 border flex justify-between gap-3">
+                <div>
+                  <strong>{money(row.amount)} ({row.year})</strong>
+                  <p className="text-sm text-slate-500">{row.description || "No description"}</p>
+                  {Array.isArray(row.bills) && row.bills.length > 0 ? (
+                    <p className="text-xs text-teal-700 mt-1">Bills ({row.bills.length}): {row.bills.map((b) => b.name || b.path).join(", ")}</p>
+                  ) : row.bill_name ? (
+                    <p className="text-xs text-teal-700 mt-1">Bill: {row.bill_name}</p>
+                  ) : null}
+                </div>
+                <span className={`self-start text-xs font-semibold px-2 py-1 rounded-full ${statusClass(row.status)}`}>{row.status}</span>
+              </article>
+            ))}
+            {!(medicalClaimsData.items || []).length && <p className="text-slate-500 text-sm">No medical claims submitted yet.</p>}
+          </section>
         ) : view === "time" ? (
           <section className="space-y-4">
             {punchCard}
+            <div className="bg-white rounded-2xl p-4 border space-y-2">
+              <h3 className="font-bold">My Assigned Shifts ({MONTHS[month - 1]} {year})</h3>
+              {(myShifts.length ? myShifts : home?.shifts || []).map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 text-sm">
+                  <div>
+                    <strong>{s.shift_name}</strong> <span className="text-xs text-slate-500">({s.shift_code})</span>
+                    <p className="text-xs text-slate-500">{s.date_from}{s.date_to && s.date_to !== s.date_from ? ` – ${s.date_to}` : ""}</p>
+                  </div>
+                  <span className="text-xs font-semibold bg-teal-50 text-teal-800 px-2.5 py-1 rounded-lg">
+                    {s.start_time || "—"} – {s.end_time || "—"}{s.crosses_midnight ? " (+1d)" : ""}
+                  </span>
+                </div>
+              ))}
+              {!(myShifts.length ? myShifts : home?.shifts || []).length && (
+                <p className="text-slate-500 text-sm">No shifts assigned for this month.</p>
+              )}
+            </div>
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xl font-bold">My attendance</h2>
               <div className="flex gap-2">
@@ -1101,6 +1438,7 @@ export default function EmployeePortal() {
                 ["OT night", sb.ot_night_fees || sb.ot_evening],
                 ["Gross", sb.gross_salary || row.grossPay],
                 ["EPF 8%", sb.epf_employee_deduction],
+                ["APIT Tax", Number(sb.apit_tax || 0) > 0 ? sb.apit_tax : undefined],
                 ["No pay", sb.no_pay_deduction || sb.full_day_nopay_deduction],
                 ["Loan", sb.loan_installment || sb.loan_principal],
                 ["Stamp", sb.stamp_duty || sb.stamp],

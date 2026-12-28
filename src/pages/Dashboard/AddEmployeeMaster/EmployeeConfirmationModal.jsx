@@ -47,7 +47,17 @@ const REQUIRED_FIELD_LABELS = {
 };
 
 const EmployeeConfirmationModal = ({ onSubmit }) => {
-  const { formData, errors, clearForm } = useEmployeeForm();
+  const { formData, errors, clearForm, hilburnHr } = useEmployeeForm();
+  // Hilburn deploy always hides Sports Fund even before company pack is loaded.
+  const hilburnMode = !!hilburnHr || (() => {
+    try {
+      const api = String(import.meta.env.VITE_API_BASE_URL || "").toLowerCase();
+      const host = String(window?.location?.hostname || "").toLowerCase();
+      return api.includes("hilburn") || host.includes("hilburn");
+    } catch {
+      return false;
+    }
+  })();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const compensationSummary = calculateCompensationSummary({
@@ -55,6 +65,7 @@ const EmployeeConfirmationModal = ({ onSubmit }) => {
     monthlyBonus: formData.compensation?.monthlyBonus,
     sportsFundPercentage: formData.compensation?.sportsFundPercentage,
     staffFundAmount: formData.compensation?.staffFundAmount,
+    skipSportsFund: hilburnMode,
   });
   // const [isClear, setIsClear] = useState(false);
 
@@ -72,6 +83,12 @@ const EmployeeConfirmationModal = ({ onSubmit }) => {
   };
 
   const formatEmploymentStatus = (status) => {
+    if (status === 1 || status === "1" || status === true || status === "Active") {
+      return "Active";
+    }
+    if (status === 0 || status === "0" || status === false || status === "Inactive") {
+      return "Inactive";
+    }
     const statusMap = {
       probationPeriod: "Probation Period",
       trainingPeriod: "Training Period",
@@ -1011,14 +1028,27 @@ const EmployeeConfirmationModal = ({ onSubmit }) => {
                   </p>
                   <p className="text-xs text-gray-500">Basic + Bonus</p>
                 </div>
-                <div>
-                  <label className="text-sm font-medium text-gray-600">
-                    Sports Fund ({formData.compensation.sportsFundPercentage || 0}%)
-                  </label>
-                  <p className="text-gray-800 mt-1">
-                    Rs. {formatMoneyLKR(compensationSummary.sportsFundAmount)}
-                  </p>
-                </div>
+                {hilburnMode ? (
+                  <div>
+                    <label className="text-sm font-medium text-gray-600">
+                      Allowance
+                    </label>
+                    <p className="text-gray-800 mt-1">
+                      {formData.compensation.allowanceId && formData.compensation.allowanceAmount
+                        ? `Rs. ${formatMoneyLKR(formData.compensation.allowanceAmount)}`
+                        : "Not specified"}
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="text-sm font-medium text-gray-600">
+                      Sports Fund ({formData.compensation.sportsFundPercentage || 0}%)
+                    </label>
+                    <p className="text-gray-800 mt-1">
+                      Rs. {formatMoneyLKR(compensationSummary.sportsFundAmount)}
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -1036,7 +1066,7 @@ const EmployeeConfirmationModal = ({ onSubmit }) => {
                   <p className="text-emerald-700 mt-1 font-semibold">
                     Rs. {formatMoneyLKR(compensationSummary.remainingTotalSalary)}
                   </p>
-                  <p className="text-xs text-gray-500">Total − Sports − Staff</p>
+                  <p className="text-xs text-gray-500">{hilburnMode ? "Total − Staff" : "Total − Sports − Staff"}</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">

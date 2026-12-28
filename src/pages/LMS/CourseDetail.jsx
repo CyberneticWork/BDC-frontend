@@ -17,7 +17,6 @@ import LMSService from "../../services/LMSService";
 import { useAuth } from "../../contexts/AuthContext";
 import CertificateModal from "../../components/CertificateModal";
 import Swal from "sweetalert2";
-import { openSafeUrl } from "../../utils/safeUrl";
 
 const CourseDetail = ({ courseId, onBack, onTakeExam }) => {
   const [course, setCourse] = useState(null);
@@ -178,9 +177,12 @@ const CourseDetail = ({ courseId, onBack, onTakeExam }) => {
         friendly = serverMsg;
       }
 
+      const esc = (s) =>
+        String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
       const details = [
-        status ? `Status: ${status}` : null,
-        serverMsg && serverMsg !== friendly ? `Server: ${serverMsg}` : null,
+        status ? `Status: ${esc(status)}` : null,
+        serverMsg && serverMsg !== friendly ? `Server: ${esc(serverMsg)}` : null,
       ]
         .filter(Boolean)
         .join("<br/>");
@@ -188,7 +190,7 @@ const CourseDetail = ({ courseId, onBack, onTakeExam }) => {
       Swal.fire({
         icon: "error",
         title: "Cannot Mark as Complete",
-        html: `${friendly}${
+        html: `${esc(friendly)}${
           details
             ? `<br/><br/><small class="text-gray-500">${details}</small>`
             : ""
@@ -447,7 +449,9 @@ const CourseDetail = ({ courseId, onBack, onTakeExam }) => {
                         </div>
                       </div>
                       <button
-                        onClick={() => openSafeUrl(currentModule.path)}
+                        onClick={() =>
+                          window.open(currentModule.path, "_blank")
+                        }
                         className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200 flex items-center text-sm"
                       >
                         <Download className="h-4 w-4 mr-2" />
@@ -528,7 +532,8 @@ const CourseDetail = ({ courseId, onBack, onTakeExam }) => {
                 </div>
                 <button
                   onClick={() => {
-                    openSafeUrl(attachment.url);
+                    // Opens the file in a new tab for viewing
+                    window.open(attachment.url, "_blank");
                   }}
                   className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-3 py-2 rounded-lg font-medium transition-all duration-200 flex items-center justify-center text-sm"
                 >

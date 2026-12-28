@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { devLog } from "../../../utils/devLog";
 import { 
   X, 
   Loader2, 
@@ -230,7 +229,7 @@ const NewReviewModal = ({ isOpen, onClose, onSubmit }) => {
     try {
       // In a real app, this would call the API
       // await PMSService.createReview(formData);
-      devLog("Submitting review:", formData);
+      console.log("Submitting review:", formData);
       
       // Simulate API call
       await new Promise(resolve => setTimeout(resolve, 1000));

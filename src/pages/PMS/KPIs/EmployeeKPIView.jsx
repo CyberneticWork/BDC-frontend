@@ -18,7 +18,6 @@ import {
   ChevronRight,
 } from "lucide-react";
 import PMSService from "../../../services/PMS/PMSService"; // Updated import
-import { devLog } from "../../../utils/devLog";
 import { uploadToFirebase } from "../../../services/firebaseStorage";
 import { TaskProgressUpdateModal } from "./TaskProgressUpdateModal";
 import { TaskViewModal } from "./TaskViewModal";
@@ -71,7 +70,7 @@ const EmployeeKPIView = () => {
     setIsLoading(true);
     setError(null);
     try {
-      devLog('Fetching tasks for employeeId:', currentEmployeeId);
+      console.log('Fetching tasks for employeeId:', currentEmployeeId);
 
       if (!currentEmployeeId) {
         console.error('No employeeId available!');
@@ -81,7 +80,7 @@ const EmployeeKPIView = () => {
       }
 
       const response = await PMSService.getEmployeeKpiTaskAssignments(currentEmployeeId);
-      devLog('API Response:', response);
+      console.log('API Response:', response);
 
       if (!Array.isArray(response)) {
         console.error('Invalid API response format, expected array:', response);
@@ -204,7 +203,7 @@ const EmployeeKPIView = () => {
   };
 
   const handleProgressUpdate = async (taskId, progressData) => {
-    devLog("handleProgressUpdate called with:", { taskId, progressData }); // Debug log
+    console.log("handleProgressUpdate called with:", { taskId, progressData }); // Debug log
     
     try {
       // Find the assignment ID for this task
@@ -230,7 +229,7 @@ const EmployeeKPIView = () => {
       }
 
       // Enhanced validation with detailed logging
-      devLog("Validation data:", {
+      console.log("Validation data:", {
         employeeDbId,
         progressPercentage: progressData.progressPercentage,
         note: progressData.note,

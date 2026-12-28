@@ -27,8 +27,8 @@ export const listMedicalClaims = (params = {}) =>
 export const reviewMedicalClaim = (id, payload) =>
   axios.post(`/hr/medical-claims/${id}/review`, payload).then((r) => r.data);
 
-export const medicalClaimBill = (id) =>
-  axios.get(`/hr/medical-claims/${id}/bill`).then((r) => r.data);
+export const medicalClaimBill = (id, index = 0) =>
+  axios.get(`/hr/medical-claims/${id}/bill`, { params: { index } }).then((r) => r.data);
 
 export const saveMedicalQuota = (payload) =>
   axios.post("/hr/medical-quotas", payload).then((r) => r.data);

@@ -65,6 +65,12 @@ export const punchFromPhone = (payload) =>
 export const getMyNotices = () =>
   axios.get('/me/notices').then((r) => r.data);
 
+export const getMyShifts = (params = {}) =>
+  axios.get('/me/shifts', { params }).then((r) => r.data);
+
+export const getMyLeaveCalendar = (params = {}) =>
+  axios.get('/me/leave-calendar', { params }).then((r) => r.data);
+
 export const savePushToken = (payload) =>
   axios.post('/me/push-token', payload).then((r) => r.data);
 
@@ -92,6 +98,3 @@ export const reviewAdvanceRequest = (id, payload) =>
 
 export const createHrAdvance = (payload) =>
   axios.post('/hr/advance-requests', payload).then((r) => r.data);
-
-export const updateAdvanceDeductFrom = (id, deduct_from) =>
-  axios.post(`/hr/advance-requests/${id}/deduct-from`, { deduct_from }).then((r) => r.data);

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { CalendarDays, Search } from "lucide-react";
 import Swal from "sweetalert2";
-import { fetchCompanies, fetchDepartments } from "@services/ApiDataService";
+import { fetchCompanies, fetchDepartments, fetchBranches } from "@services/ApiDataService";
 import axios from "@utils/axios";
+import { usesHilburnHrMode } from "@utils/hilburnHr";
 
 const weekdayLetter = (isoDate) => {
   const letters = ["S", "M", "T", "W", "T", "F", "S"];
@@ -16,10 +17,12 @@ const RosterCalendar = () => {
   const [dates, setDates] = useState([]);
   const [loading, setLoading] = useState(false);
   const [companies, setCompanies] = useState([]);
+  const [branches, setBranches] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [filters, setFilters] = useState({
     month: currentMonth,
     company_id: "",
+    branch_id: "",
     department_id: "",
     search: "",
   });
@@ -35,6 +38,29 @@ const RosterCalendar = () => {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!filters.company_id) {
+      setBranches([]);
+      return;
+    }
+    (async () => {
+      try {
+        const data = await fetchBranches(filters.company_id, true);
+        setBranches(Array.isArray(data) ? data : []);
+      } catch (e) {
+        console.error(e);
+        setBranches([]);
+      }
+    })();
+  }, [filters.company_id]);
+
+  const selectedCompanyObj = companies.find(
+    (c) => String(c.id) === String(filters.company_id)
+  );
+  const showBranchFilter =
+    !!filters.company_id &&
+    (usesHilburnHrMode({ company: selectedCompanyObj }) || branches.length > 0);
 
   const loadData = async () => {
     if (!filters.month) {
@@ -74,7 +100,7 @@ const RosterCalendar = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow border p-4 mb-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className={`bg-white rounded-xl shadow border p-4 mb-4 grid grid-cols-1 md:grid-cols-2 ${showBranchFilter ? "lg:grid-cols-6" : "lg:grid-cols-5"} gap-3`}>
         <input
           type="month"
           className="border rounded-lg px-3 py-2 text-sm"
@@ -84,7 +110,7 @@ const RosterCalendar = () => {
         <select
           className="border rounded-lg px-3 py-2 text-sm"
           value={filters.company_id}
-          onChange={(e) => setFilters({ ...filters, company_id: e.target.value })}
+          onChange={(e) => setFilters({ ...filters, company_id: e.target.value, branch_id: "" })}
         >
           <option value="">All companies</option>
           {companies.map((c) => (
@@ -93,6 +119,20 @@ const RosterCalendar = () => {
             </option>
           ))}
         </select>
+        {showBranchFilter && (
+          <select
+            className="border rounded-lg px-3 py-2 text-sm"
+            value={filters.branch_id}
+            onChange={(e) => setFilters({ ...filters, branch_id: e.target.value })}
+          >
+            <option value="">All branches</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.code ? `${b.code} — ${b.name}` : b.name}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           className="border rounded-lg px-3 py-2 text-sm"
           value={filters.department_id}

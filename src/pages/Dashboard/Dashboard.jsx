@@ -52,20 +52,18 @@ import Overtime from "@dashboard/Overtime";
 import LateEarlyApproval from "@dashboard/LateEarlyApproval";
 import TimeCardApproval from "@dashboard/TimeCardApproval";
 import TimeCardAuditReport from "@dashboard/TimeCardAuditReport";
-import UserActivityAuditReport from "@dashboard/UserActivityAuditReport";
-import UiQuickSearch from "../../components/UiQuickSearch";
 import ShiftHoursReport from "@dashboard/ShiftHoursReport";
 import MonthlyHoursReport from "@dashboard/MonthlyHoursReport";
 import ContractAttendanceReport from "@dashboard/ContractAttendanceReport";
 import DailyOtHoursReport from "@dashboard/DailyOtHoursReport";
 import Department from "@dashboard/Department";
+import BranchMaster from "@dashboard/BranchMaster";
 import Grouproster from "@dashboard/Grouproster";
 import RosterCalendar from "@dashboard/RosterCalendar";
 import LeaveMaster from "@dashboard/LeaveMaster";
 import NoPayManagement from "@dashboard/NoPayManagement";
 import MonthlyLateDeduction from "@dashboard/MonthlyLateDeduction";
 import ExcessLateReview from "@dashboard/ExcessLateReview";
-import PersonalOut from "@dashboard/PersonalOut";
 import LeaveCalendar from "@dashboard/LeaveCalendar";
 import SalaryProcessPage from "@dashboard/SalaryProcessPage";
 import LeaveApproval from "@dashboard/LeaveApproval";
@@ -139,6 +137,7 @@ import timeCardService from "../../services/timeCardService";
 import ProtectedComponent from "../../components/ProtectedComponent";
 import SingleEntryReport from "@src/pages/Reports/TimeCard/SingleEntryReport";
 import AttendanceReport from "../Reports/TimeCard/AttendanceReport";
+import LifecycleListReport from "../Reports/Lifecycle/LifecycleListReport";
 import EmployeeAttendanceReport from "@dashboard/EmployeeAttendanceReport";
 import LeaveSettings from "./LeaveSettings";
 import EmployeeLeaveBalance from "@dashboard/EmployeeLeaveBalance";
@@ -157,9 +156,6 @@ import PendingPayments from "../Dashboard/PendingPayments";
 import CompanyNotices from "../Dashboard/CompanyNotices";
 
 import DinnerAllowance from "@dashboard/DinnerAllowance";
-import FishDeductionManagement from "./FishDeductionManagement";
-import PayeManagement from "@dashboard/PayeManagement";
-import OffDayHolidayManagement from "@dashboard/OffDayHolidayManagement";
 
 
 import MidShiftBreaks from "@dashboard/MidShiftBreaks";
@@ -759,12 +755,6 @@ const Dashboard = ({ user, onLogout }) => {
             <ExcessLateReview />
           </ProtectedComponent>
         );
-      case "personalOut":
-        return (
-          <ProtectedComponent module="personalOut" action="view">
-            <PersonalOut />
-          </ProtectedComponent>
-        );
       case "hrLeaveApproval":
         return (
           <ProtectedComponent module="hrLeaveApproval" action="view">
@@ -817,6 +807,12 @@ const Dashboard = ({ user, onLogout }) => {
             <Department />
           </ProtectedComponent>
         );
+      case "branchMaster":
+        return (
+          <ProtectedComponent module="branchMaster" action="view">
+            <BranchMaster />
+          </ProtectedComponent>
+        );
       case "grouproster":
         return (
           <ProtectedComponent module="grouproster" action="view">
@@ -861,18 +857,6 @@ const Dashboard = ({ user, onLogout }) => {
             ) : (
               <SalaryRecords />
             )}
-          </ProtectedComponent>
-        );
-      case "payeManagement":
-        return (
-          <ProtectedComponent module="payeManagement" action="view">
-            <PayeManagement />
-          </ProtectedComponent>
-        );
-      case "offDayHolidayManagement":
-        return (
-          <ProtectedComponent module="offDayHolidayManagement" action="view">
-            <OffDayHolidayManagement />
           </ProtectedComponent>
         );
       case "resignation":
@@ -1000,12 +984,6 @@ const Dashboard = ({ user, onLogout }) => {
             <TimeCardAuditReport defaultAction="deleted" />
           </ProtectedComponent>
         );
-      case "userActivityAuditReport":
-        return (
-          <ProtectedComponent module="userActivityAuditReport" action="view">
-            <UserActivityAuditReport />
-          </ProtectedComponent>
-        );
         {/*
       case "attendanceReport":
         return (
@@ -1026,6 +1004,24 @@ const Dashboard = ({ user, onLogout }) => {
               /* Admin hari HR hari nam loku report eka witharai */
               <AttendanceReport employeeProfile={employeeProfile} />
             )}
+          </ProtectedComponent>
+        );
+      case "newRecruitmentReport":
+        return (
+          <ProtectedComponent module="newRecruitmentReport" action="view">
+            <LifecycleListReport mode="recruitment" />
+          </ProtectedComponent>
+        );
+      case "resignationListReport":
+        return (
+          <ProtectedComponent module="resignationListReport" action="view">
+            <LifecycleListReport mode="resignation" />
+          </ProtectedComponent>
+        );
+      case "birthdayListReport":
+        return (
+          <ProtectedComponent module="birthdayListReport" action="view">
+            <LifecycleListReport mode="birthday" />
           </ProtectedComponent>
         );
       case "singleEntryReport":
@@ -1323,12 +1319,6 @@ const Dashboard = ({ user, onLogout }) => {
             <DinnerAllowance />
           </ProtectedComponent>
         );
-      case "fishDeduction":
-        return (
-          <ProtectedComponent module="fishDeduction" action="view">
-            <FishDeductionManagement />
-          </ProtectedComponent>
-        );
       case "chatbot":
         return (
           <ProtectedComponent module="chatbot" action="view">
@@ -1502,7 +1492,6 @@ const Dashboard = ({ user, onLogout }) => {
                 </div>
               </div>
               <div className="flex items-center gap-3 sm:gap-4">
-                <UiQuickSearch onNavigate={handleSetActiveItem} />
                 <span className="hidden sm:flex text-slate-700 items-center gap-2 text-sm">
                   Welcome, <strong className="text-[var(--brand-ink)]">{user.name}</strong>
                   <span

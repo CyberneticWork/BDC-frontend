@@ -3,11 +3,16 @@ import { CheckCircle, XCircle, Clock, UserCheck, CalendarDays, FileText } from "
 import Swal from "sweetalert2";
 // 🔥 මෙතන අලුත් Function නම දාගන්න
 import { getSupervisorLeaves, updateLeaveStatus } from "@services/LeaveMaster"; 
+import { useAuth } from "../../contexts/AuthContext";
 
 const SupervisorLeaveApproval = () => {
+  const { user: authUser } = useAuth() || {};
   const [leaves, setLeaves] = useState([]);
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState(null);
+  const showCovering =
+    !!authUser?.company_features?.show_covering_in_approvals ||
+    leaves.some((l) => !!(l.covering_employee || l.covering_employee_id));
 
   useEffect(() => {
     fetchLeaves();
@@ -152,6 +157,9 @@ const SupervisorLeaveApproval = () => {
               <tr className="bg-slate-50 border-b-2 border-slate-200">
                 <th className="text-left px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Employee</th>
                 <th className="text-left px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Leave Info</th>
+                {showCovering && (
+                  <th className="text-left px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Covering Person</th>
+                )}
                 <th className="text-left px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Dates</th>
                 <th className="text-left px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Status</th>
                 <th className="text-center px-6 py-4 text-xs font-bold text-slate-700 uppercase tracking-wider">Actions</th>
@@ -161,7 +169,7 @@ const SupervisorLeaveApproval = () => {
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
+                  <td colSpan={showCovering ? 6 : 5} className="px-6 py-12 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mb-4"></div>
                       <p className="text-slate-600 font-medium">Loading requests...</p>
@@ -170,7 +178,7 @@ const SupervisorLeaveApproval = () => {
                 </tr>
               ) : leaves.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-12 text-center">
+                  <td colSpan={showCovering ? 6 : 5} className="px-6 py-12 text-center">
                     <div className="flex flex-col items-center justify-center">
                       <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
                         <CheckCircle className="w-8 h-8 text-emerald-400" />
@@ -222,6 +230,30 @@ const SupervisorLeaveApproval = () => {
                         )}
                       </div>
                     </td>
+
+                    {showCovering && (
+                      <td className="px-6 py-4">
+                        {leave.covering_employee ? (
+                          <div className="flex flex-col">
+                            <span className="text-sm font-semibold text-slate-800">
+                              {leave.covering_employee.full_name || leave.covering_employee.name_with_initials}
+                            </span>
+                            {leave.covering_employee.attendance_employee_no && (
+                              <span className="text-xs text-slate-500 font-mono">
+                                {leave.covering_employee.attendance_employee_no}
+                              </span>
+                            )}
+                            {leave.covering_status && (
+                              <span className="text-[11px] font-semibold text-teal-700 mt-0.5">
+                                Covering: {leave.covering_status}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
+                    )}
 
                     {/* Dates */}
                     <td className="px-6 py-4">

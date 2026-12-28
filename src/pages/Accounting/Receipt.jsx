@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { devLog } from '../../utils/devLog';
 import { Plus, X, Edit, Trash2, Calendar, CreditCard, User, DollarSign, FileText, Printer } from 'lucide-react';
 import { 
   getReceipts, 
@@ -119,7 +118,7 @@ const Receipt = () => {
 
     if (editingReceipt) {
       // Update existing receipt logic would go here
-      devLog('Update receipt:', receiptData);
+      console.log('Update receipt:', receiptData);
     } else {
       addReceipt(receiptData);
     }

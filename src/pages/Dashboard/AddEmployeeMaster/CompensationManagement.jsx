@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   DollarSign,
   Calendar,
@@ -10,11 +10,12 @@ import {
   ChevronUp,
 } from "lucide-react";
 import { useEmployeeForm } from "@contexts/EmployeeFormContext";
-import { useAuth } from "@contexts/AuthContext";
 import FieldError from "@components/ErrorMessage/FieldError";
 import { banks } from "@utils/banks";
 import { calculateCompensationSummary } from "@utils/compensationCalculations";
-import { fetchCompanies } from "@services/ApiDataService";
+import AllowancesService from "@services/AllowancesService";
+import { listAssignedAllowances } from "@services/AssignSalaryComponentService";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
 
 // Utility: safely parse a numeric string to Number, treating empty/invalid as 0.
 const toNumber = (val) => {
@@ -59,50 +60,56 @@ const handleKeyDown = (e) => {
   e.preventDefault();
 };
 
-const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies: propCompanies }) => {
-  const { user } = useAuth();
-  const { formData, updateFormData, errors, clearFieldError } =
+const CompensationManagement = ({ onNext, onPrevious }) => {
+  const { formData, updateFormData, errors, clearFieldError, hilburnHr } =
     useEmployeeForm();
 
-  const [internalCompanies, setInternalCompanies] = useState([]);
+  // Hilburn: hide Sports Fund (pack flag OR Hilburn API/host).
+  const hilburnMode = !!hilburnHr || isHilburnTenantHost();
+  const companyId = formData.organization?.company;
+  const employeeId = formData.personal?.id;
+  const [companyAllowances, setCompanyAllowances] = useState([]);
+  const prefilledForRef = useRef(null);
 
   useEffect(() => {
-    if (!selectedCompany && (!propCompanies || !propCompanies.length)) {
-      fetchCompanies()
-        .then((rows) => setInternalCompanies(Array.isArray(rows) ? rows : []))
-        .catch(() => setInternalCompanies([]));
+    if (!hilburnMode || !companyId) {
+      setCompanyAllowances([]);
+      return;
     }
-  }, [selectedCompany, propCompanies]);
+    let cancelled = false;
+    AllowancesService.getAllowancesByCompanyOrDepartment(companyId)
+      .then((rows) => {
+        if (!cancelled) setCompanyAllowances(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => {
+        if (!cancelled) setCompanyAllowances([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hilburnMode, companyId]);
 
-  const activeCompany = useMemo(() => {
-    if (selectedCompany) return selectedCompany;
-    const list = (propCompanies?.length ? propCompanies : internalCompanies) || [];
-    if (!list.length) return null;
-    const compId = formData.organization?.company;
-    if (compId) {
-      const match = list.find((c) => String(c.id) === String(compId));
-      if (match) return match;
-    }
-    if (user?.company_id) {
-      const match = list.find((c) => Number(c.id) === Number(user.company_id));
-      if (match) return match;
-    }
-    return list.find((c) => c.portal_active) || list[0] || null;
-  }, [selectedCompany, propCompanies, internalCompanies, formData.organization?.company, user?.company_id]);
-
-  const isStampPayeHolidayOn = useMemo(() => {
-    if (!activeCompany) return false;
-    let cfg = activeCompany.process_config;
-    if (typeof cfg === "string") {
-      try {
-        cfg = JSON.parse(cfg);
-      } catch {
-        cfg = {};
-      }
-    }
-    const val = cfg?.stamp_duty_paye_holiday;
-    return !!(val?.enabled ?? val === true);
-  }, [activeCompany]);
+  // When editing, pre-fill the allowance already assigned for the current month
+  useEffect(() => {
+    if (!hilburnMode || !employeeId) return;
+    if (prefilledForRef.current === String(employeeId)) return;
+    prefilledForRef.current = String(employeeId);
+    const now = new Date();
+    listAssignedAllowances({
+      employee_id: employeeId,
+      month: now.getMonth() + 1,
+      year: now.getFullYear(),
+    })
+      .then((rows) => {
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (!row) return;
+        updateFormData("compensation", {
+          allowanceId: row.allowance_id != null ? String(row.allowance_id) : "",
+          allowanceAmount: row.amount != null ? String(row.amount) : "",
+        });
+      })
+      .catch(() => {});
+  }, [hilburnMode, employeeId, updateFormData]);
 
   const [openSections, setOpenSections] = useState({
     salary: true,
@@ -148,8 +155,9 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
       monthlyBonus: monthlyBonusNum,
       sportsFundPercentage: sportsFundPctNum,
       staffFundAmount: staffFundAmountNum,
+      skipSportsFund: hilburnMode,
     }),
-    [basicSalaryNum, monthlyBonusNum, sportsFundPctNum, staffFundAmountNum]
+    [basicSalaryNum, monthlyBonusNum, sportsFundPctNum, staffFundAmountNum, hilburnMode]
   );
 
   return (
@@ -238,6 +246,7 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
                       <p className="text-xs text-gray-500 mt-1">Auto-calculated for overview. Not editable.</p>
                     </div>
 
+                    {!hilburnMode && (
                     <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">Sports Fund (%)</label>
@@ -270,6 +279,41 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
                         </p>
                       </div>
                     </div>
+                    )}
+
+                    {hilburnMode && (
+                      <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Allowance</label>
+                          <select
+                            value={formData.compensation.allowanceId || ""}
+                            onChange={(e) => handleInputChange("allowanceId", e.target.value)}
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg bg-white"
+                          >
+                            <option value="">
+                              {companyAllowances.length === 0 ? "No allowances for this company" : "Select allowance"}
+                            </option>
+                            {companyAllowances.map((a) => (
+                              <option key={a.id} value={String(a.id)}>
+                                {a.allowance_code ? `${a.allowance_code} — ${a.allowance_name}` : a.allowance_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 mb-2">Allowance Amount</label>
+                          <input
+                            type="text"
+                            value={formData.compensation.allowanceAmount || ""}
+                            onChange={(e) => handleInputChange("allowanceAmount", e.target.value)}
+                            onKeyDown={handleKeyDown}
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg"
+                            placeholder="e.g. 2500.00"
+                          />
+                          <p className="text-xs text-gray-500 mt-1">Assigned to this employee for the current month on save.</p>
+                        </div>
+                      </div>
+                    )}
 
                     <div className="mt-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">Staff Fund (Amount)</label>
@@ -289,7 +333,7 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
 
                     <div className="mt-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Remaining Total Salary <span className="text-xs text-gray-500 font-normal">(after Sports &amp; Staff Fund)</span>
+                        Remaining Total Salary <span className="text-xs text-gray-500 font-normal">{hilburnMode ? "(after Staff Fund)" : "(after Sports & Staff Fund)"}</span>
                       </label>
                       <div className="relative">
                         <DollarSign className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-emerald-600" />
@@ -302,7 +346,9 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
                         />
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
-                        {`= Total Salary − Sports Fund − Staff Fund  (${formatMoney(totalSalary)} − ${formatMoney(sportsFundAmount)} − ${formatMoney(staffFundAmountNum)})`}
+                        {hilburnMode
+                          ? `= Total Salary − Staff Fund  (${formatMoney(totalSalary)} − ${formatMoney(staffFundAmountNum)})`
+                          : `= Total Salary − Sports Fund − Staff Fund  (${formatMoney(totalSalary)} − ${formatMoney(sportsFundAmount)} − ${formatMoney(staffFundAmountNum)})`}
                       </p>
                     </div>
                   </div>
@@ -457,122 +503,30 @@ const CompensationManagement = ({ onNext, onPrevious, selectedCompany, companies
                         </div>
                       </div>
 
-                      {isStampPayeHolidayOn && (
-                        <>
-                          <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
-                            <label
-                              htmlFor="stamp"
-                              className="text-sm font-medium text-gray-700"
-                            >
-                              Stamp Duty
-                            </label>
-                            <div
-                              id="stamp"
-                              className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 cursor-pointer"
-                              style={{
-                                backgroundColor: formData.compensation.stamp
-                                  ? "#3b82f6"
-                                  : "#e5e7eb",
-                              }}
-                              onClick={() => handleToggleChange("stamp")}
-                            >
-                              <span
-                                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${formData.compensation.stamp
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                                  }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
-                            <label
-                              htmlFor="paye_active"
-                              className="text-sm font-medium text-gray-700"
-                            >
-                              PAYE / APIT
-                            </label>
-                            <div
-                              id="paye_active"
-                              className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 cursor-pointer"
-                              style={{
-                                backgroundColor: (formData.compensation.paye_active || formData.compensation.payeActive)
-                                  ? "#3b82f6"
-                                  : "#e5e7eb",
-                              }}
-                              onClick={() => {
-                                const val = !(formData.compensation.paye_active || formData.compensation.payeActive);
-                                updateFormData("compensation", { paye_active: val, payeActive: val });
-                              }}
-                            >
-                              <span
-                                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${(formData.compensation.paye_active || formData.compensation.payeActive)
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                                  }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
-                            <label
-                              htmlFor="holiday_processing"
-                              className="text-sm font-medium text-gray-700"
-                            >
-                              Holiday Processing
-                            </label>
-                            <div
-                              id="holiday_processing"
-                              className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 cursor-pointer"
-                              style={{
-                                backgroundColor: (formData.compensation.holiday_processing || formData.compensation.holidayProcessing)
-                                  ? "#3b82f6"
-                                  : "#e5e7eb",
-                              }}
-                              onClick={() => {
-                                const val = !(formData.compensation.holiday_processing || formData.compensation.holidayProcessing);
-                                updateFormData("compensation", { holiday_processing: val, holidayProcessing: val });
-                              }}
-                            >
-                              <span
-                                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${(formData.compensation.holiday_processing || formData.compensation.holidayProcessing)
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                                  }`}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
-                            <label
-                              htmlFor="off_day_processing"
-                              className="text-sm font-medium text-gray-700"
-                            >
-                              Off-Day Processing
-                            </label>
-                            <div
-                              id="off_day_processing"
-                              className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 cursor-pointer"
-                              style={{
-                                backgroundColor: (formData.compensation.off_day_processing || formData.compensation.offDayProcessing)
-                                  ? "#3b82f6"
-                                  : "#e5e7eb",
-                              }}
-                              onClick={() => {
-                                const val = !(formData.compensation.off_day_processing || formData.compensation.offDayProcessing);
-                                updateFormData("compensation", { off_day_processing: val, offDayProcessing: val });
-                              }}
-                            >
-                              <span
-                                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${(formData.compensation.off_day_processing || formData.compensation.offDayProcessing)
-                                  ? "translate-x-6"
-                                  : "translate-x-1"
-                                  }`}
-                              />
-                            </div>
-                          </div>
-                        </>
-                      )}
+                      {/* <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
+                        <label
+                          htmlFor="Stamp"
+                          className="text-sm font-medium text-gray-700"
+                        >
+                          Stamp
+                        </label>
+                        <div
+                          className="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 cursor-pointer"
+                          style={{
+                            backgroundColor: formData.compensation.stamp
+                              ? "#3b82f6"
+                              : "#e5e7eb",
+                          }}
+                          onClick={() => handleToggleChange("stamp")}
+                        >
+                          <span
+                            className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${formData.compensation.stamp
+                              ? "translate-x-6"
+                              : "translate-x-1"
+                              }`}
+                          />
+                        </div>
+                      </div> */}
 
                       <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
                         <label

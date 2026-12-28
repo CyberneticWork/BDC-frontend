@@ -39,6 +39,15 @@ const axios = axiosLib.create({
 
 axios.interceptors.request.use((req) => {
   req.headers = req.headers || {};
+  // FormData must keep the browser-generated multipart boundary.
+  if (typeof FormData !== "undefined" && req.data instanceof FormData) {
+    if (typeof req.headers.set === "function") {
+      req.headers.set("Content-Type", false);
+    } else {
+      delete req.headers["Content-Type"];
+      delete req.headers["content-type"];
+    }
+  }
   rewriteIndexPhpFrontController(req);
   const token = getToken();
   // HR pages never send the Cybernetic Admin token: an expired admin token must not break HR calls.
@@ -168,6 +177,23 @@ function rewriteIndexPhpFrontController(req) {
   // Urban nginx already runs /index.php/api/... PATH_INFO. __lr is ignored there and
   // returns the Laravel welcome HTML, so Cybernetic Admin shows an empty company list.
   if (/urbanhr/i.test(base)) return;
+  // Firebase upload/proxy through ?__lr= often dies as axios "Network Error" on
+  // ExiHR/insourceit nginx (multipart AND JSON/base64). Keep PATH_INFO:
+  // /index.php/api/media/firebase and /index.php/api/public/firebase-media
+  const pathForSkip = String(req.url || "");
+  if (
+    /insourceit\.cc|apiexihr|apisunfohr|apispmhr/i.test(base) &&
+    (/\/media\/firebase/i.test(pathForSkip) || /\/public\/firebase-media/i.test(pathForSkip))
+  ) {
+    return;
+  }
+  if (
+    typeof FormData !== "undefined" &&
+    req.data instanceof FormData &&
+    /insourceit\.cc|apiexihr|apisunfohr|apispmhr/i.test(base)
+  ) {
+    return;
+  }
 
   const currentUrl = String(req.url || "");
   if (currentUrl === "/index.php" && req.params && req.params.__lr) return;

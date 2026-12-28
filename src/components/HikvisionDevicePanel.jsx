@@ -16,6 +16,9 @@ const emptyForm = {
   polling_enabled: true,
 };
 
+const escapeHtml = (s) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 export default function HikvisionDevicePanel({ companies = [] }) {
   const [devices, setDevices] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -101,11 +104,11 @@ export default function HikvisionDevicePanel({ companies = [] }) {
       Swal.fire({
         icon: "error",
         title: label + " failed",
-        html: `<p>${data?.message || err.message}</p>${
+        html: `<p>${escapeHtml(data?.message || err.message)}</p>${
           data?.punches_url || data?.webhook_url
-            ? `<p class="text-sm mt-2 break-all">Punches URL:<br><code>${
+            ? `<p class="text-sm mt-2 break-all">Punches URL:<br><code>${escapeHtml(
                 data.punches_url || data.webhook_url
-              }</code></p>`
+              )}</code></p>`
             : ""
         }`,
       });
@@ -126,10 +129,10 @@ export default function HikvisionDevicePanel({ companies = [] }) {
 
     const result = await Swal.fire({
       title: "Sync attendance range",
-      width: 440,
+      width: 480,
       html: `
         <div class="text-left space-y-3 px-1">
-          <p class="text-sm text-slate-600">Pull fingerprint punches from the device for the dates below (missed days after offline PC).</p>
+          <p class="text-sm text-slate-600">Pull fingerprint punches from the device for the dates below. Missing punches are added; punches already in Time Card are skipped.</p>
           <div>
             <label for="hv-sync-from" class="block text-xs font-semibold text-slate-600 mb-1">From</label>
             <input id="hv-sync-from" type="date" class="swal2-input m-0 w-full" value="${weekAgo}" max="${today}" />
@@ -142,7 +145,16 @@ export default function HikvisionDevicePanel({ companies = [] }) {
             <button type="button" id="hv-preset-7" class="px-2 py-1 text-xs rounded bg-slate-100 text-slate-800">Last 7 days</button>
             <button type="button" id="hv-preset-30" class="px-2 py-1 text-xs rounded bg-slate-100 text-slate-800">Last 30 days</button>
           </div>
-          <p class="text-xs text-slate-500">Max about 30 days per sync. Duplicates are skipped safely.</p>
+          <label class="flex items-start gap-2 p-2 rounded border border-amber-300 bg-amber-50 cursor-pointer">
+            <input id="hv-sync-replace" type="checkbox" class="mt-1" />
+            <span class="text-xs text-amber-900">
+              <b>Replace times with fingerprint device data</b><br />
+              For every employee and day that the device has punches in this range, the old fingerprint time cards are
+              removed and re-imported with the device's exact times. Days the device has no data for are left unchanged.
+              Time cards edited, adjusted or approved by a person, manual / Excel entries and approved overtime are kept.
+            </span>
+          </label>
+          <p class="text-xs text-slate-500">Up to 62 days per sync. Rejected punches (no roster, unknown employee ID) are listed after the sync.</p>
         </div>
       `,
       focusConfirm: false,
@@ -172,11 +184,25 @@ export default function HikvisionDevicePanel({ companies = [] }) {
           Swal.showValidationMessage("From date must be on or before To date");
           return false;
         }
-        return { from_date, to_date };
+        const replace = !!document.getElementById("hv-sync-replace")?.checked;
+        return { from_date, to_date, replace };
       },
     });
 
     if (!result.isConfirmed || !result.value) return;
+
+    if (result.value.replace) {
+      const sure = await Swal.fire({
+        icon: "warning",
+        title: "Replace times from device?",
+        html: `<p class="text-sm text-left">Fingerprint time cards from <b>${escapeHtml(result.value.from_date)}</b> to <b>${escapeHtml(result.value.to_date)}</b> will be replaced with the device's times for every employee/day the device has data.<br/><br/>Edited, approved and manual cards are kept. Overtime for replaced cards is recalculated. This cannot be undone automatically.</p>`,
+        showCancelButton: true,
+        confirmButtonText: "Yes, replace",
+        confirmButtonColor: "#d97706",
+        cancelButtonText: "Cancel",
+      });
+      if (!sure.isConfirmed) return;
+    }
 
     try {
       const res = await hikvisionService.syncNow(deviceId, result.value);
@@ -189,10 +215,22 @@ export default function HikvisionDevicePanel({ companies = [] }) {
         loadBridgeSyncs(devices);
         return;
       }
+      const rejected = (res?.data?.errors || []).slice(0, 10);
+      const escapeHtml = (s) =>
+        String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       Swal.fire({
-        icon: "success",
+        icon: rejected.length ? "warning" : "success",
         title: "Sync",
-        text: res?.message || `Imported ${res?.data?.imported ?? 0}, skipped ${res?.data?.skipped ?? 0}`,
+        width: 560,
+        html: `<p class="text-sm">${escapeHtml(
+          res?.message || `Imported ${res?.data?.imported ?? 0}, skipped ${res?.data?.skipped ?? 0}`
+        )}</p>${
+          rejected.length
+            ? `<div class="text-left text-xs text-red-700 mt-3"><b>Not imported:</b><ul class="list-disc pl-4">${rejected
+                .map((e) => `<li>${escapeHtml(e)}</li>`)
+                .join("")}</ul></div>`
+            : ""
+        }`,
       });
       loadDevices();
     } catch (err) {
@@ -224,7 +262,7 @@ export default function HikvisionDevicePanel({ companies = [] }) {
             <p><b>Webhook URL:</b></p>
             <code class="block break-all bg-slate-100 p-2 rounded text-xs">${webhook}</code>
             <p class="mt-2">Device IP: <b>${cfg?.device?.ip}:${cfg?.device?.port}</b> · User: <b>${cfg?.device?.username}</b></p>
-            <p class="text-xs text-slate-600">Copy <code>sohan_hr_system_backend/scripts/hikvision-bridge</code> to an always-on office PC. Save the downloaded file there as <code>.env</code>, then <code>npm install</code> and <code>npm start</code> or <code>install-autostart.bat</code>.</p>
+            <p class="text-xs text-slate-600">Copy <code>sohan_hr_system_backend/scripts/hikvision-bridge</code> to an always-on office PC. Save the downloaded file there as <code>.env</code>, then <code>npm install</code> and <code>npm start</code> or <code>start-bridge.bat</code>.</p>
           </div>
         `,
         confirmButtonText: "Download office .env",
@@ -234,13 +272,24 @@ export default function HikvisionDevicePanel({ companies = [] }) {
         cancelButtonText: "Close",
       }).then((r) => {
         if (r.isConfirmed) {
+          const liveApi =
+            String(
+              (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_BASE_URL) ||
+                cfg?.cloud?.public_api_url ||
+                ""
+            )
+              .replace(/\/index\.php$/i, "")
+              .replace(/\/$/, "");
+          const punchesUrl = punches || "";
+          const cloudBase = String(cfg?.cloud?.public_api_url || liveApi || "").replace(/\/index\.php$/i, "").replace(/\/$/, "");
+          const devicePort = Number(cfg?.device?.port || 80) || 80;
           const envText = [
             `DEVICE_IP=${cfg?.device?.ip || ""}`,
-            `DEVICE_PORT=${Number(cfg?.device?.port || 80) === 80 ? 443 : cfg?.device?.port}`,
+            `DEVICE_PORT=${devicePort}`,
             `DEVICE_USER=${cfg?.device?.username || "admin"}`,
             `DEVICE_PASSWORD=${cfg?.device?.password || ""}`,
-            `CLOUD_PUNCHES_URL=${punches}`,
-            `CLOUD_BASE_URL=${cfg?.cloud?.public_api_url || ""}`,
+            `CLOUD_PUNCHES_URL=${punchesUrl}`,
+            `CLOUD_BASE_URL=${cloudBase}`,
             cfg?.cloud?.secret_header ? `HIKVISION_SECRET=${cfg.cloud.secret_header}` : "",
             "POLL_SECONDS=60",
             "LOOKBACK_MINUTES=180",
@@ -274,7 +323,8 @@ export default function HikvisionDevicePanel({ companies = [] }) {
       {expanded && (
         <div className="p-4 space-y-4">
           <p className="text-sm text-slate-600">
-            <b>Sync Now</b> opens a date picker to re-read fingerprint punches for missed days (default last 7 days).
+            <b>Sync Now</b> opens a date picker to re-read fingerprint punches for a date range (default last 7 days). Tick{" "}
+            <b>Replace times with fingerprint device data</b> to correct wrong times already saved in Time Card.
             On cloud HR the request is sent to the office <b>hikvision-bridge</b> PC, which must be on. Device user ID must match{" "}
             <strong>Attendance Employee No</strong>.
           </p>
@@ -408,9 +458,16 @@ export default function HikvisionDevicePanel({ companies = [] }) {
                       <span className="text-slate-700">
                         {r.from_date === r.to_date ? r.from_date : `${r.from_date} → ${r.to_date}`}
                       </span>
+                      {r.replace_existing && (
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Replace</span>
+                      )}
                       {r.message && <span className="text-slate-500">{r.message}</span>}
                       {(r.errors || []).length > 0 && (
-                        <span className="text-red-600 w-full">{r.errors.slice(0, 3).join("; ")}</span>
+                        <ul className="text-red-600 w-full list-disc pl-4">
+                          {r.errors.slice(0, 10).map((e, i) => (
+                            <li key={i}>{e}</li>
+                          ))}
+                        </ul>
                       )}
                     </div>
                   ))}

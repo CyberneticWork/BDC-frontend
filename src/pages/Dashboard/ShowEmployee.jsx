@@ -30,14 +30,44 @@ import config from "../../config";
 import { mediaUrl } from "../../utils/mediaUrl";
 import Swal from "sweetalert2";
 import useAcl from "../../hooks/useAcl";
+import { exportPresetTable, exportFullDumpXlsx } from "@utils/hilburnEmployeeExport";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
+import { useAuth } from "../../contexts/AuthContext";
+import DatePickerInput from "@components/DatePickerInput";
+import { fetchCompanies } from "@services/ApiDataService";
 
 const apiUrl = config.apiBaseUrl;
+
+const formatTenure = (joinDate) => {
+  if (!joinDate) return "—";
+  const start = new Date(joinDate);
+  if (Number.isNaN(start.getTime())) return "—";
+  const now = new Date();
+  let months =
+    (now.getFullYear() - start.getFullYear()) * 12 +
+    (now.getMonth() - start.getMonth());
+  if (now.getDate() < start.getDate()) months -= 1;
+  if (months < 0) return "—";
+  const years = Math.floor(months / 12);
+  const rem = months % 12;
+  if (years <= 0) return `${rem} mo`;
+  return `${years}y ${rem}m`;
+};
 
 const ShowEmployee = () => {
   const showAcl = useAcl("show");
   const masterAcl = useAcl("employeeMaster");
+  const hilburnExportAcl = useAcl("hilburnEmployeeExports");
   const canEditEmployee = showAcl.canEdit || masterAcl.canEdit;
   const canDeleteEmployee = masterAcl.canDelete || showAcl.canDelete;
+  const { user: authUser } = useAuth() || {};
+  // Hilburn presets need the ACL key AND the hilburn_hr pack on the signed-in company
+  const hilburnPackOn =
+    !!authUser?.company_features?.hilburn_hr ||
+    !!authUser?.is_super_admin ||
+    isHilburnTenantHost();
+  const canHilburnExport = hilburnExportAcl.canView && showAcl.canView && hilburnPackOn;
+  const [exportFormat, setExportFormat] = useState("xlsx");
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [employees, setEmployees] = useState([]);
   const [showModal, setShowModal] = useState(false);
@@ -48,6 +78,11 @@ const ShowEmployee = () => {
   const [deleteSuccess, setDeleteSuccess] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const debouncedSearchTerm = useDebounce(searchTerm, 500); // 500ms delay
+  const [statusFilter, setStatusFilter] = useState("active");
+  const [joinedFrom, setJoinedFrom] = useState("");
+  const [joinedTo, setJoinedTo] = useState("");
+  const [companies, setCompanies] = useState([]);
+  const [exportCompanyId, setExportCompanyId] = useState("");
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -60,10 +95,12 @@ const ShowEmployee = () => {
       const employeesData = await employeeService.fetchEmployeesForTable(
         currentPage,
         perPage,
-        debouncedSearchTerm
+        debouncedSearchTerm,
+        statusFilter,
+        { joinedFrom, joinedTo }
       );
-      setEmployees(employeesData.data);
-      setTotalItems(employeesData.total);
+      setEmployees(Array.isArray(employeesData?.data) ? employeesData.data : []);
+      setTotalItems(Number(employeesData?.total || 0));
     } catch (e) {
       console.error("Error loading data:", e);
     } finally {
@@ -74,7 +111,13 @@ const ShowEmployee = () => {
 
   useEffect(() => {
     loadData();
-  }, [currentPage, perPage, debouncedSearchTerm]);
+  }, [currentPage, perPage, debouncedSearchTerm, statusFilter, joinedFrom, joinedTo]);
+
+  useEffect(() => {
+    fetchCompanies()
+      .then((rows) => setCompanies(Array.isArray(rows) ? rows : []))
+      .catch(() => setCompanies([]));
+  }, []);
 
   const handleViewEmployee = async (employee) => {
     const employeeData = await employeeService.fetchEmployeeById(employee);
@@ -222,6 +265,40 @@ const ShowEmployee = () => {
     }
   };
 
+  const runHilburnExport = async (preset) => {
+    if (!canHilburnExport) return;
+    setReportLoading(true);
+    try {
+      const payload = await employeeService.fetchHilburnExport({
+        preset,
+        companyId: exportCompanyId || null,
+      });
+      if (preset === "full_dump") {
+        if (!payload?.employees?.length) {
+          Swal.fire({ icon: "info", title: "No Data", text: "No employees found for this export." });
+          return;
+        }
+        if (exportFormat === "csv") exportEmployeeReportCSV(payload, "hilburn_full_dump");
+        else if (exportFormat === "pdf") exportEmployeeReportPDF(payload, "hilburn_full_dump");
+        else await exportFullDumpXlsx(payload);
+        return;
+      }
+      if (!Array.isArray(payload?.rows) || !payload.rows.length) {
+        Swal.fire({ icon: "info", title: "No Data", text: "No employees found for this export." });
+        return;
+      }
+      await exportPresetTable(exportFormat, preset, payload);
+    } catch (err) {
+      Swal.fire({
+        icon: "error",
+        title: "Export Failed",
+        text: err.response?.data?.message || err.message || "Could not generate Hilburn export.",
+      });
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
   const handleDownloadTemplate = async () => {
     try {
       await employeeService.downloadMasterTemplate();
@@ -241,24 +318,42 @@ const ShowEmployee = () => {
     setImporting(true);
     try {
       const result = await employeeService.importMasterExcel(file);
-      const failed = (result.details || []).filter((row) => row.status === "failed");
+      const detailRows = (result.details || []).filter((row) =>
+        ["failed", "skipped", "updated", "created"].includes(row.status)
+      );
+      const noteworthy = detailRows.filter((row) =>
+        ["failed", "skipped"].includes(row.status)
+      );
+      const preview = (noteworthy.length ? noteworthy : detailRows).slice(0, 40);
       await Swal.fire({
         icon: result.failed ? "warning" : "success",
         title: "Excel import finished",
         html: `<p>${result.message || ""}</p>${
-          failed.length
-            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${failed
-                .map((row) => `${row.name}: ${row.reason}`)
+          preview.length
+            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${preview
+                .map((row) => `${row.status}: ${row.name} — ${row.reason}`)
                 .join("\n")}</pre>`
             : ""
         }`,
       });
       loadData();
     } catch (err) {
+      const data = err.response?.data;
+      const details = Array.isArray(data?.details)
+        ? data.details
+            .filter((row) => row?.status === "failed")
+            .slice(0, 20)
+            .map((row) => `${row.name}: ${row.reason}`)
+            .join("\n")
+        : "";
       Swal.fire({
         icon: "error",
         title: "Import failed",
-        text: err.response?.data?.message || err.message || "Could not import the Excel file.",
+        html: `<p>${data?.message || err.message || "Could not import the Excel file."}</p>${
+          details
+            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${details}</pre>`
+            : ""
+        }`,
       });
     } finally {
       setImporting(false);
@@ -360,6 +455,54 @@ const ShowEmployee = () => {
               >
                 <FileText size={16} /> Active Only PDF
               </button>
+              <select
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full md:w-40 px-3 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 bg-white"
+                title="Employment status filter"
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+                <option value="all">All</option>
+              </select>
+              <div className="w-full md:w-40">
+                <DatePickerInput
+                  value={joinedFrom}
+                  onChange={(e) => {
+                    setJoinedFrom(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  placeholder="Joined from"
+                />
+              </div>
+              <div className="w-full md:w-40">
+                <DatePickerInput
+                  value={joinedTo}
+                  onChange={(e) => {
+                    setJoinedTo(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                  placeholder="Joined to"
+                />
+              </div>
+              {(joinedFrom || joinedTo) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJoinedFrom("");
+                    setJoinedTo("");
+                    setCurrentPage(1);
+                  }}
+                  className="px-3 py-2 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg border border-gray-300 whitespace-nowrap"
+                >
+                  Clear dates
+                </button>
+              )}
               <div className="relative w-full md:w-64">
                 <input
                   type="text"
@@ -389,6 +532,54 @@ const ShowEmployee = () => {
                 </div>
               </div>
             </div>
+            {canHilburnExport && (
+              <div className="mt-3 flex flex-col sm:flex-row flex-wrap gap-2">
+                <select
+                  value={exportCompanyId}
+                  onChange={(e) => setExportCompanyId(e.target.value)}
+                  className="w-full sm:w-56 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+                  title="Company for Hilburn exports"
+                >
+                  <option value="">All companies</option>
+                  {companies.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.company_label || c.display_name || c.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={exportFormat}
+                  onChange={(e) => setExportFormat(e.target.value)}
+                  className="w-full sm:w-28 px-3 py-2 border border-gray-300 rounded-lg bg-white text-sm"
+                  title="Export format"
+                >
+                  <option value="xlsx">XLSX</option>
+                  <option value="csv">CSV</option>
+                  <option value="pdf">PDF</option>
+                </select>
+                <button
+                  onClick={() => runHilburnExport("attendance_sheet")}
+                  disabled={reportLoading}
+                  className="px-3 py-2 bg-sky-700 text-white rounded-lg text-sm hover:bg-sky-800 disabled:opacity-60"
+                >
+                  Attendance sheet
+                </button>
+                <button
+                  onClick={() => runHilburnExport("payroll_snapshot")}
+                  disabled={reportLoading}
+                  className="px-3 py-2 bg-amber-700 text-white rounded-lg text-sm hover:bg-amber-800 disabled:opacity-60"
+                >
+                  Payroll snapshot
+                </button>
+                <button
+                  onClick={() => runHilburnExport("full_dump")}
+                  disabled={reportLoading}
+                  className="px-3 py-2 bg-slate-700 text-white rounded-lg text-sm hover:bg-slate-800 disabled:opacity-60"
+                >
+                  Full company dump
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -417,6 +608,9 @@ const ShowEmployee = () => {
                   </th>
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Department
+                  </th>
+                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Joined / Tenure
                   </th>
                   <th className="px-6 py-4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Status
@@ -493,6 +687,14 @@ const ShowEmployee = () => {
                             {departmentName}
                           </div>
                         </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <div className="text-sm font-medium text-gray-900">
+                            {formatTenure(org.date_of_joining)}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {org.date_of_joining ? String(org.date_of_joining).slice(0, 10) : "—"}
+                          </div>
+                        </td>
                         
                         <td className="px-6 py-4 whitespace-nowrap">
                           {getStatusBadge(employee.is_active)}
@@ -542,7 +744,7 @@ const ShowEmployee = () => {
                   })
                 ) : (
                   <tr>
-                    <td colSpan="8" className="px-6 py-4 text-center text-gray-500">
+                    <td colSpan="9" className="px-6 py-4 text-center text-gray-500">
                       {isLoading ? (
                         <div className="flex justify-center items-center">
                           <Loader2 className="h-5 w-5 mr-2 animate-spin" />
@@ -866,7 +1068,7 @@ const ShowEmployee = () => {
                       <Clock className="h-5 w-5 mr-2 text-orange-600" /> Employment Periods
                     </h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      {Boolean(selectedEmployee.organization_assignment.probationary_period) && (
+                      {selectedEmployee.organization_assignment.probationary_period === 1 && (
                         <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
                           <label className="block text-sm font-medium text-yellow-800 mb-2">Probationary Period</label>
                           <p className="text-sm text-yellow-700">
@@ -877,7 +1079,7 @@ const ShowEmployee = () => {
                           </p>
                         </div>
                       )}
-                      {Boolean(selectedEmployee.organization_assignment.training_period) && (
+                      {selectedEmployee.organization_assignment.training_period === 1 && (
                         <div className="bg-blue-50 p-4 rounded-lg border border-blue-200">
                           <label className="block text-sm font-medium text-blue-800 mb-2">Training Period</label>
                           <p className="text-sm text-blue-700">
@@ -888,7 +1090,7 @@ const ShowEmployee = () => {
                           </p>
                         </div>
                       )}
-                      {Boolean(selectedEmployee.organization_assignment.contract_period) && (
+                      {selectedEmployee.organization_assignment.contract_period === 1 && (
                         <div className="bg-green-50 p-4 rounded-lg border border-green-200">
                           <label className="block text-sm font-medium text-green-800 mb-2">Contract Period</label>
                           <p className="text-sm text-green-700">

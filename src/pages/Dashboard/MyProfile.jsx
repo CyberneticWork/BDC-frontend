@@ -19,7 +19,6 @@ import { getUser, setUser } from "../../services/UserService";
 import config from "../../config";
 import { mediaUrl } from "../../utils/mediaUrl";
 import axios from "../../utils/axios";
-import { devLog } from "../../utils/devLog";
 
 const apiUrl = config.apiBaseUrl;
 
@@ -48,17 +47,17 @@ const MyProfile = () => {
     setError(null);
     try {
       const user = getUser();
-      devLog('🔍 User from localStorage:', user);
+      console.log('🔍 User from localStorage:', user);
       
       // If no employee_id in localStorage, fetch fresh user data from API
       if (!user || !user.employee_id) {
         try {
           const { data: freshUser } = await axios.get('/user');
-          devLog('🔍 Fresh user from API:', freshUser);
+          console.log('🔍 Fresh user from API:', freshUser);
           if (freshUser && freshUser.employee_id) {
             setUser(freshUser);
             const employeeData = await employeeService.fetchEmployeeById(freshUser.employee_id);
-            devLog('✅ Employee data loaded:', employeeData);
+            console.log('✅ Employee data loaded:', employeeData);
             setEmployee(employeeData);
             return;
           }
@@ -69,9 +68,9 @@ const MyProfile = () => {
         return;
       }
 
-      devLog('🔍 Fetching employee by ID:', user.employee_id);
+      console.log('🔍 Fetching employee by ID:', user.employee_id);
       const employeeData = await employeeService.fetchEmployeeById(user.employee_id);
-      devLog('✅ Employee data loaded:', employeeData);
+      console.log('✅ Employee data loaded:', employeeData);
       setEmployee(employeeData);
     } catch (e) {
       console.error("❌ Error loading profile:", e);

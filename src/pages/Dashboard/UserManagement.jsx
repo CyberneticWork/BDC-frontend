@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { devLog } from "../../utils/devLog";
 import {
   User,
   Users,
@@ -362,7 +361,7 @@ const UserManagement = () => {
       setErrors(validationErrors);
       return;
     }
-    devLog("Submitting form data:", currentUser, formData);
+console.log("Submitting form data:", currentUser, formData);
     try {
       if (currentUser) {
         // Update existing user

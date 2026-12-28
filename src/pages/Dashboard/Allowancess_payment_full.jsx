@@ -1,19 +1,27 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { 
   FileSpreadsheet, Building2, Download, Eye,
   FileText, FileBarChart, Loader2, FileCheck, Wallet, CreditCard, Scissors, Gift, Clock, Banknote, X
 } from "lucide-react";
 import Swal from "sweetalert2";
 import ReportService from "../../services/ReportService";
+import { fetchCompanies } from "@services/ApiDataService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
 
 const NOTES_ARRAY = [5000, 1000, 500, 100, 50, 20, 10, 5, 2, 1];
+const hideSportsFund = () => isHilburnTenantHost();
 
 const Reports = () => {
+  const [companies, setCompanies] = useState([]);
+  const [selectedCompany, setSelectedCompany] = useState("");
+  const [loadedCompany, setLoadedCompany] = useState("");
+  const [hasLoaded, setHasLoaded] = useState(false);
+
   const [selectedMonth, setSelectedMonth] = useState(String(new Date().getMonth() + 1).padStart(2, "0"));
   const [selectedYear, setSelectedYear] = useState(String(new Date().getFullYear()));
-  const [reportData, setReportData] = useState([]);
+  const [rawReportData, setReportData] = useState([]);
   const [scheduleReportData, setScheduleReportData] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -22,6 +30,43 @@ const Reports = () => {
   const [editableCoinage, setEditableCoinage] = useState([]);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [previewReport, setPreviewReport] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchCompanies()
+      .then((list) => {
+        if (!active) return;
+        setCompanies(Array.isArray(list) ? list : list?.data || []);
+      })
+      .catch(() => {
+        if (active) setCompanies([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedCompanyObj = useMemo(
+    () => (selectedCompany ? companies.find((c) => String(c.id) === String(selectedCompany)) || null : null),
+    [companies, selectedCompany]
+  );
+
+  // Guard every report card against stale cross-company rows if company selection changed.
+  const reportData = useMemo(() => {
+    const rows = Array.isArray(rawReportData) ? rawReportData : [];
+    if (!selectedCompany) return rows;
+    if (String(loadedCompany) !== String(selectedCompany)) return [];
+    const selectedName = String(selectedCompanyObj?.name || "").trim().toLowerCase();
+    return rows.filter((e) => {
+      if (e?.company_id !== undefined && e?.company_id !== null && String(e.company_id) !== "") {
+        return String(e.company_id) === String(selectedCompany);
+      }
+      if (selectedName && e?.company_name) {
+        return String(e.company_name).trim().toLowerCase() === selectedName;
+      }
+      return true;
+    });
+  }, [rawReportData, selectedCompany, loadedCompany, selectedCompanyObj]);
 
   const months = [
     { value: "01", label: "January" }, { value: "02", label: "February" },
@@ -33,23 +78,55 @@ const Reports = () => {
   ];
   const years = Array.from({ length: 5 }, (_, i) => String(new Date().getFullYear() - i));
 
-  const handleFetchData = async () => {
+  const fetchReportData = async (month, year, companyId, { silent = false } = {}) => {
     try {
       setIsLoading(true);
       const [data, scheduleData] = await Promise.all([
-        ReportService.getMonthlyReportData(selectedMonth, selectedYear),
-        ReportService.getScheduleReportData(selectedMonth, selectedYear),
+        ReportService.getMonthlyReportData(month, year, companyId),
+        ReportService.getScheduleReportData(month, year, companyId),
       ]);
-      setReportData(data);
+      const rows = Array.isArray(data) ? data : [];
+      setReportData(rows);
       setScheduleReportData(scheduleData);
-      if(data.length === 0) Swal.fire("No Data", "No salaries processed for this month.", "info");
-      else Swal.fire({ icon: "success", title: "Data Loaded", text: `Ready to generate reports for ${data.length} employees.`, timer: 1500, showConfirmButton: false });
+      setLoadedCompany(String(companyId || ""));
+      setHasLoaded(true);
+      if (!silent) {
+        if (rows.length === 0) Swal.fire("No Data", "No salaries processed for this selection.", "info");
+        else Swal.fire({ icon: "success", title: "Data Loaded", text: `Ready to generate reports for ${rows.length} employees.`, timer: 1500, showConfirmButton: false });
+      }
     } catch (error) {
+      setReportData([]);
+      setScheduleReportData(null);
       const errorMsg = error.response?.data?.message || error.message;
       Swal.fire("Error", `Failed: ${JSON.stringify(errorMsg)}`, "error");
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleFetchData = () => fetchReportData(selectedMonth, selectedYear, selectedCompany);
+
+  const handleCompanyChange = (nextCompanyId) => {
+    setSelectedCompany(nextCompanyId);
+    setShowPreviewModal(false);
+    if (hasLoaded) {
+      setScheduleReportData(null);
+      fetchReportData(selectedMonth, selectedYear, nextCompanyId, { silent: true });
+    }
+  };
+
+  const handleMonthChange = (nextMonth) => {
+    setSelectedMonth(nextMonth);
+    setHasLoaded(false);
+    setReportData([]);
+    setScheduleReportData(null);
+  };
+
+  const handleYearChange = (nextYear) => {
+    setSelectedYear(nextYear);
+    setHasLoaded(false);
+    setReportData([]);
+    setScheduleReportData(null);
   };
 
   const generateMasterData = () => {
@@ -226,12 +303,14 @@ const Reports = () => {
   const monthLabel = months.find(m => m.value === selectedMonth)?.label || selectedMonth;
 
   const generateSalaryAllowanceTotalData = () => {
+    const skipSports = hideSportsFund();
     const headers = [
       "Employee Name", "Date Joined",
       "Salary", "Allowance", "Gross Salary",
       "Nopay (Sch 02)", "Salary Advance (Sch 03)",
       "Loan Installment (Sch 04)", "Loan Interest (Sch 04)",
-      "Sports Fund (Sch 05)", "EPF 8% (Sch 06)", "Staff Fund (Sch 07)", "Other Deduction (Sch 08)",
+      ...(skipSports ? [] : ["Sports Fund (Sch 05)"]),
+      "EPF 8% (Sch 06)", "Staff Fund (Sch 07)", "Other Deduction (Sch 08)",
       "Total Deductions", "Net Pay"
     ];
     const totals = new Array(headers.length).fill(0);
@@ -241,10 +320,11 @@ const Reports = () => {
         fmt(e.salary_component), fmt(e.allowance_component), fmt(e.gross_salary),
         fmt(e.no_pay_amount), fmt(e.salary_advance),
         fmt(e.loan_installment), fmt(e.loan_interest),
-        fmt(e.sports_fund), fmt(e.epf_8), fmt(e.staff_fund), fmt(e.other_deduction),
+        ...(skipSports ? [] : [fmt(e.sports_fund)]),
+        fmt(e.epf_8), fmt(e.staff_fund), fmt(e.other_deduction),
         fmt(e.total_report_deductions), fmt(e.total_report_net)
       ];
-      [2,3,4,5,6,7,8,9,10,11,12,13,14].forEach(i => { totals[i] += parseFloat(row[i]); });
+      for (let i = 2; i < row.length; i++) totals[i] += parseFloat(row[i]);
       return row;
     });
     const footer = ["TOTAL", "", ...totals.slice(2).map(t => t.toFixed(2))];
@@ -265,7 +345,7 @@ const Reports = () => {
         e.name, e.epf_member_no || e.emp_no || "-", e.date_joined || "-",
         fmt(e.base_basic_salary), fmt(e.budgetary_allowance), fmt(e.budget_relief_allowance), fmt(e.total_salary_sch01),
         fmt(e.basic_no_pay), fmt(e.salary_for_epf),
-        fmt(e.salary_advance_basic), fmt(e.loan_on_basic),
+        fmt(0), fmt(e.loan_on_basic),
         fmt(e.epf_8),
         fmt(e.epf_schedule_deductions), fmt(e.epf_schedule_net)
       ];
@@ -277,12 +357,14 @@ const Reports = () => {
   };
 
   const generateAllowanceScheduleData = () => {
+    const skipSports = hideSportsFund();
     const headers = [
       "Employee Name", "Date Joined",
       "Allowance", "Gross Salary",
       "Nopay (Sch 02)", "Salary Advance (Sch 03)",
       "Loan Installment (Sch 04)", "Loan Interest (Sch 04)",
-      "Sports Fund (Sch 05)", "Staff Fund (Sch 07)", "Other Deduction (Sch 08)",
+      ...(skipSports ? [] : ["Sports Fund (Sch 05)"]),
+      "Staff Fund (Sch 07)", "Other Deduction (Sch 08)",
       "Total Deductions", "Net Salary"
     ];
     const totals = new Array(headers.length).fill(0);
@@ -290,12 +372,13 @@ const Reports = () => {
       const row = [
         e.name, e.date_joined || "-",
         fmt(e.allowance_component), fmt(e.allowance_gross),
-        fmt(e.bonus_no_pay), fmt(e.salary_advance_bonus ?? e.salary_advance),
+        fmt(e.bonus_no_pay), fmt(e.salary_advance),
         fmt(e.loan_on_bonus), fmt(e.loan_interest),
-        fmt(e.sports_fund), fmt(e.staff_fund), fmt(e.allowance_other_deductions ?? e.other_deduction),
+        ...(skipSports ? [] : [fmt(e.sports_fund)]),
+        fmt(e.staff_fund), fmt(e.allowance_other_deductions ?? e.other_deduction),
         fmt(e.allowance_deductions), fmt(e.allowance_net)
       ];
-      [2,3,4,5,6,7,8,9,10,11,12].forEach(i => { totals[i] += parseFloat(row[i]); });
+      for (let i = 2; i < row.length; i++) totals[i] += parseFloat(row[i]);
       return row;
     });
     const footer = ["TOTAL", "", ...totals.slice(2).map(t => t.toFixed(2))];
@@ -502,34 +585,47 @@ const Reports = () => {
   const generateSchedule07aStaffFundDetailData = () => {
     const data = scheduleReportData?.staff_fund_detail_07a;
     if (!data?.employees?.length) {
-      return { headers: ["Period", "Staff Fund", "Sports Fund", "Total"], rows: [], multiSections: [] };
+      return { headers: hideSportsFund() ? ["Period", "Staff Fund", "Total"] : ["Period", "Staff Fund", "Sports Fund", "Total"], rows: [], multiSections: [] };
     }
 
-    const empHeaders = ["Period", "Staff Fund", "Sports Fund", "Total"];
-    const erHeaders = ["Period", "Staff Fund", "Sports Fund", "Total"];
+    const skipSports = hideSportsFund();
+    const empHeaders = skipSports ? ["Period", "Staff Fund", "Total"] : ["Period", "Staff Fund", "Sports Fund", "Total"];
+    const erHeaders = empHeaders;
     const multiSections = [];
 
     data.employees.forEach(emp => {
       multiSections.push({
         title: `${emp.employee_name} — FY ${data.fiscal_year} | Joined: ${emp.date_joined} | Resigned: ${emp.date_resigned} | Service: ${emp.period_of_service}`,
         headers: ["Employee Contribution", ...empHeaders],
-        rows: [
-          ...emp.employee_rows.map(r => [r.period, fmt(r.employee_staff), fmt(r.employee_sports), fmt(r.employee_total)]),
-          [emp.employee_footer.period, fmt(emp.employee_footer.employee_staff), fmt(emp.employee_footer.employee_sports), fmt(emp.employee_footer.employee_total)],
-        ],
+        rows: skipSports
+          ? [
+              ...emp.employee_rows.map(r => [r.period, fmt(r.employee_staff), fmt(r.employee_total)]),
+              [emp.employee_footer.period, fmt(emp.employee_footer.employee_staff), fmt(emp.employee_footer.employee_total)],
+            ]
+          : [
+              ...emp.employee_rows.map(r => [r.period, fmt(r.employee_staff), fmt(r.employee_sports), fmt(r.employee_total)]),
+              [emp.employee_footer.period, fmt(emp.employee_footer.employee_staff), fmt(emp.employee_footer.employee_sports), fmt(emp.employee_footer.employee_total)],
+            ],
       });
       multiSections.push({
         title: `${emp.employee_name} — Employer Contribution`,
         headers: erHeaders,
-        rows: [
-          ...emp.employee_rows.map(r => [r.period, fmt(r.employer_staff), fmt(r.employer_sports), fmt(r.employer_total)]),
-          [emp.employer_footer.period, fmt(emp.employer_footer.employer_staff), fmt(emp.employer_footer.employer_sports), fmt(emp.employer_footer.employer_total)],
-        ],
+        rows: skipSports
+          ? [
+              ...emp.employee_rows.map(r => [r.period, fmt(r.employer_staff), fmt(r.employer_total)]),
+              [emp.employer_footer.period, fmt(emp.employer_footer.employer_staff), fmt(emp.employer_footer.employer_total)],
+            ]
+          : [
+              ...emp.employee_rows.map(r => [r.period, fmt(r.employer_staff), fmt(r.employer_sports), fmt(r.employer_total)]),
+              [emp.employer_footer.period, fmt(emp.employer_footer.employer_staff), fmt(emp.employer_footer.employer_sports), fmt(emp.employer_footer.employer_total)],
+            ],
       });
       multiSections.push({
         title: `${emp.employee_name} — Total Contribution`,
-        headers: ["Staff Fund", "Sports Fund", "Grand Total"],
-        rows: [[fmt(emp.grand_total.staff), fmt(emp.grand_total.sports), fmt(emp.grand_total.total)]],
+        headers: skipSports ? ["Staff Fund", "Grand Total"] : ["Staff Fund", "Sports Fund", "Grand Total"],
+        rows: skipSports
+          ? [[fmt(emp.grand_total.staff), fmt(emp.grand_total.total)]]
+          : [[fmt(emp.grand_total.staff), fmt(emp.grand_total.sports), fmt(emp.grand_total.total)]],
       });
     });
 
@@ -566,7 +662,6 @@ const Reports = () => {
     const bonusNp = sumField('bonus_no_pay');
     const totalNp = sumField('no_pay_amount');
     const advance = sumField('salary_advance');
-    const advanceBasic = sumField('salary_advance_basic');
     const loanInst = sumField('loan_installment');
     const loanInt = sumField('loan_interest');
     const sports = sumField('sports_fund');
@@ -581,13 +676,13 @@ const Reports = () => {
       ["Earnings", fmt(salaryComp), fmt(allowComp), fmt(gross)],
       ["Less: No pay", fmt(basicNp), fmt(bonusNp), fmt(totalNp)],
       ["Gross Pay", fmt(salaryComp - basicNp), fmt(allowComp - bonusNp), fmt(gross - totalNp)],
-      ["Salary Advance", fmt(advanceBasic), fmt(advance - advanceBasic), fmt(advance)],
+      ["Salary Advance", fmt(0), fmt(advance), fmt(advance)],
       ["Loan Installment", fmt(sumField('loan_on_basic')), fmt(sumField('loan_on_bonus')), fmt(loanInst)],
       ["Loan Interest", fmt(0), fmt(loanInt), fmt(loanInt)],
-      ["Sports Fund", fmt(0), fmt(sports), fmt(sports)],
+      ...(hideSportsFund() ? [] : [["Sports Fund", fmt(0), fmt(sports), fmt(sports)]]),
       ["Staff Fund", fmt(0), fmt(staff), fmt(staff)],
       ["EPF 8%", fmt(epf8), fmt(0), fmt(epf8)],
-      ["Total Deductions", fmt(epf8 + basicNp + sumField('loan_on_basic') + advanceBasic), fmt(totalDed - epf8 - basicNp - sumField('loan_on_basic') - advanceBasic), fmt(totalDed)],
+      ["Total Deductions", fmt(epf8 + basicNp + sumField('loan_on_basic')), fmt(totalDed - epf8 - basicNp - sumField('loan_on_basic')), fmt(totalDed)],
       ["Net Pay", fmt(basicNet), fmt(allowNet), fmt(net)],
     ];
 
@@ -599,7 +694,7 @@ const Reports = () => {
   };
 
   const generateBankSalaryLetterData = () => {
-    const company = scheduleReportData?.company?.name || "Company";
+    const company = scheduleReportData?.company?.name || selectedCompanyObj?.name || "All Companies";
     const rows = [];
     let total = 0;
     reportData.forEach(e => {
@@ -1053,16 +1148,31 @@ const Reports = () => {
             <h1 className="text-2xl font-bold text-gray-800 flex items-center gap-2"><FileSpreadsheet className="text-blue-600"/> Payroll Documents & Schedules</h1>
             <p className="text-gray-500 text-sm mt-1">Load data first, preview reports, then download Excel or PDF.</p>
           </div>
-          <div className="flex items-end gap-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Company</label>
+              <select
+                value={selectedCompany}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                className="w-48 sm:w-56 px-3 py-2 border rounded-lg bg-gray-50 outline-none text-sm text-gray-700"
+              >
+                <option value="">All Companies</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.company_code ? `${c.company_code} - ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Month</label>
-              <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
+              <select value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
                 {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Year</label>
-              <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className="w-24 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
+              <select value={selectedYear} onChange={(e) => handleYearChange(e.target.value)} className="w-24 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
                 {years.map(y => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>
@@ -1256,6 +1366,7 @@ import Swal from "sweetalert2";
 import ReportService from "../../services/ReportService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
 
 const Reports = () => {
   const [selectedMonth, setSelectedMonth] = useState(String(new Date().getMonth() + 1).padStart(2, "0"));
@@ -1577,16 +1688,31 @@ const Reports = () => {
             <p className="text-gray-500 text-sm mt-1">Load data first, then download Excel or PDF with Totals.</p>
           </div>
           
-          <div className="flex items-end gap-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Company</label>
+              <select
+                value={selectedCompany}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                className="w-48 sm:w-56 px-3 py-2 border rounded-lg bg-gray-50 outline-none text-sm text-gray-700"
+              >
+                <option value="">All Companies</option>
+                {companies.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.company_code ? `${c.company_code} - ${c.name}` : c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Month</label>
-              <select value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
+              <select value={selectedMonth} onChange={(e) => handleMonthChange(e.target.value)} className="w-32 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
                 {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
               </select>
             </div>
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-1">Year</label>
-              <select value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)} className="w-24 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
+              <select value={selectedYear} onChange={(e) => handleYearChange(e.target.value)} className="w-24 px-3 py-2 border rounded-lg bg-gray-50 outline-none">
                 {years.map(y => <option key={y} value={y}>{y}</option>)}
               </select>
             </div>

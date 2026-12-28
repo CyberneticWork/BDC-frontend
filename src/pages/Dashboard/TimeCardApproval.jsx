@@ -142,8 +142,7 @@ const TimeCardApproval = () => {
           value={filters.approval_status}
           onChange={(e) => setFilters({ ...filters, approval_status: e.target.value })}
         >
-          <option value="Pending">Pending (Admin)</option>
-          <option value="HR_Approved">Admin approved (Super Admin)</option>
+          <option value="Pending">Pending</option>
           <option value="Active">Approved</option>
           <option value="Rejected">Rejected</option>
         </select>
@@ -207,11 +206,9 @@ const TimeCardApproval = () => {
                 <td className="p-3 capitalize">{r.entry_source || "manual"}</td>
                 <td className="p-3">{r.approval_status}</td>
                 <td className="p-3 text-center">
-                  {canApprove && (r.approval_status === "Pending" || r.approval_status === "HR_Approved") && (
+                  {canApprove && r.approval_status === "Pending" && (
                     <div className="flex justify-center gap-2">
-                      <button onClick={() => approveOne(r.id, "Approved")} className="text-green-700 hover:underline">
-                        {r.approval_status === "HR_Approved" ? "Final approve" : "Approve"}
-                      </button>
+                      <button onClick={() => approveOne(r.id, "Approved")} className="text-green-700 hover:underline">Approve</button>
                       <button onClick={() => approveOne(r.id, "Rejected")} className="text-red-700 hover:underline">Reject</button>
                     </div>
                   )}

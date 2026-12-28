@@ -1186,8 +1186,7 @@ const Invoices = () => {
           0
         );
 
-        // Grouped, readable output. Payment and customer fields stay out of production logs.
-        if (import.meta.env.DEV) {
+        // Grouped, readable output
         console.group(
           "%cInvoice: SET PAYMENT",
           "color:#2563eb;font-weight:bold"
@@ -1225,12 +1224,9 @@ const Invoices = () => {
         console.log(JSON.stringify(invoicePayload, null, 2));
         console.groupEnd();
         console.groupEnd();
-        }
       } catch {
         // Fallback in case console.table or grouping fails in some environments
-        if (import.meta.env.DEV) {
-          console.log("Invoice JSON payload:", invoicePayload);
-        }
+        console.log("Invoice JSON payload:", invoicePayload);
       }
 
       setIsSubmitting(true);

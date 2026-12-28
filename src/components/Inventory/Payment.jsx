@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from "react";
-import { devLog } from "../../utils/devLog";
 
 function Section({ title, children }) {
 	return (
@@ -76,7 +75,7 @@ export default function Payment({ onSetPayment, initialMode = "cash" }) {
 			// setShowErrors(false);
 		} else {
 			// Fallback: log to console if no handler provided
-			devLog("setPayment:", payload);
+			console.log("setPayment:", payload);
 			// setShowErrors(false);
 		}
 	};

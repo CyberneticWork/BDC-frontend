@@ -4,7 +4,6 @@ import {
   createHrAdvance,
   listAdvanceRequests,
   reviewAdvanceRequest,
-  updateAdvanceDeductFrom,
 } from "../../services/EmployeePortalService";
 import employeeService from "../../services/EmployeeDataService";
 
@@ -15,12 +14,7 @@ const money = (v) =>
   })}`;
 
 const deductLabel = (row) => {
-  if (row.status === "REJECTED") return null;
-  const saved = String(row.deduct_from || "").toLowerCase();
-  // Payroll treats an approved advance without a saved choice as monthly bonus.
-  const v = row.status === "PENDING"
-    ? saved || String(row.hr_deduct_from || "").toLowerCase()
-    : saved || "bonus";
+  const v = String(row.deduct_from || row.hr_deduct_from || "").toLowerCase();
   if (v === "basic") return "Basic salary";
   if (v === "bonus") return "Monthly bonus";
   return null;
@@ -75,7 +69,6 @@ export default function AdvanceApprovals() {
     deduct_from: "bonus",
   });
   const [approveFrom, setApproveFrom] = useState({});
-  const [changeFrom, setChangeFrom] = useState({});
 
   const load = async () => {
     try {
@@ -116,21 +109,6 @@ export default function AdvanceApprovals() {
     }
   };
 
-  const saveDeductFrom = async (row) => {
-    try {
-      const res = await updateAdvanceDeductFrom(row.id, changeFrom[row.id]);
-      setMsg(res?.message || "Payroll deduct source updated");
-      setChangeFrom((prev) => {
-        const next = { ...prev };
-        delete next[row.id];
-        return next;
-      });
-      await load();
-    } catch (e) {
-      setMsg(e?.response?.data?.message || "Update failed");
-    }
-  };
-
   const createFromHr = async (e) => {
     e.preventDefault();
     try {
@@ -167,8 +145,7 @@ export default function AdvanceApprovals() {
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="PENDING">Pending (Admin)</option>
-            <option value="ADMIN_APPROVED">Admin approved (Super Admin)</option>
+            <option value="PENDING">Pending</option>
             <option value="APPROVED">Approved</option>
             <option value="REJECTED">Rejected</option>
             <option value="">All</option>
@@ -286,26 +263,13 @@ export default function AdvanceApprovals() {
                     </p>
                   )}
                 </div>
-                <span
-                  className={`h-fit px-2.5 py-1 rounded-full text-xs font-semibold ${
-                    row.status === "APPROVED"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : row.status === "REJECTED"
-                        ? "bg-red-100 text-red-800"
-                        : "bg-amber-100 text-amber-800"
-                  }`}
-                >
+                <span className="h-fit px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
                   {row.status}
                 </span>
               </div>
 
-              {(row.status === "PENDING" || row.status === "ADMIN_APPROVED") && (
+              {row.status === "PENDING" && (
                 <div className="mt-3 flex flex-col gap-2">
-                  {row.status === "ADMIN_APPROVED" && (
-                    <p className="text-xs text-amber-800 font-semibold">
-                      Waiting for Super Admin final approval
-                    </p>
-                  )}
                   <DeductFromField
                     value={approveFrom[row.id] || rowDefaultDeduct(row)}
                     onChange={(deduct_from) =>
@@ -327,8 +291,7 @@ export default function AdvanceApprovals() {
                     onClick={() => review(row.id, "APPROVE")}
                     className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold"
                   >
-                    <Check className="w-4 h-4" />{" "}
-                    {row.status === "ADMIN_APPROVED" ? "Final approve" : "Approve"}
+                    <Check className="w-4 h-4" /> Approve
                   </button>
                   <button
                     type="button"
@@ -338,27 +301,6 @@ export default function AdvanceApprovals() {
                     <X className="w-4 h-4" /> Reject
                   </button>
                   </div>
-                </div>
-              )}
-
-              {row.status === "APPROVED" && (
-                <div className="mt-3 flex flex-col gap-2">
-                  <DeductFromField
-                    value={changeFrom[row.id] || (row.deduct_from === "basic" ? "basic" : "bonus")}
-                    onChange={(deduct_from) =>
-                      setChangeFrom({ ...changeFrom, [row.id]: deduct_from })
-                    }
-                  />
-                  {changeFrom[row.id] &&
-                    changeFrom[row.id] !== (row.deduct_from === "basic" ? "basic" : "bonus") && (
-                      <button
-                        type="button"
-                        onClick={() => saveDeductFrom(row)}
-                        className="self-start inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-teal-700 text-white text-sm font-semibold"
-                      >
-                        <Check className="w-4 h-4" /> Save deduct source
-                      </button>
-                    )}
                 </div>
               )}
             </article>

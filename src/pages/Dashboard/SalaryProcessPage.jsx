@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import axios from "@utils/axios";
-import { isAdvanceDeduction } from "@utils/salaryAdvance";
 import BonusService from "../../components/BonusService";
 import {
   Download, Users, Wallet, FileText, ChevronDown, Filter,
@@ -19,6 +18,9 @@ import * as DeductionService from "@services/DeductionService";
 import ImportExcelModal from "@dashboard/ImportExcelModal";
 import Swal from "sweetalert2";
 import EmployeeSalaryCard from "../../components/EmployeeSalaryCard";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
+
+const hideSportsFund = () => isHilburnTenantHost();
 
 const STORAGE_KEY = "processedSalaryData";
 
@@ -423,10 +425,12 @@ const SalaryProcessPage = () => {
         amount: Number(breakdown.leave_shortfall_nopay_basic_deduction || 0),
       },
       // --- අලුතින් එකතු කළ කොටස් ---
+      ...(Number(breakdown.apit_tax || 0) > 0
+        ? [{ label: "APIT (PAYE Tax)", amount: Number(breakdown.apit_tax || 0) }]
+        : []),
       { label: "Probation Leave Deduction", amount: Number(breakdown.probation_deduction || 0) },
       { label: "Stamp Duty", amount: Number(breakdown.stamp_duty || 0) },
       // --------------------------
-      { label: `Before Joining NoPay (${breakdown.pre_hire_nopay_days || 0} days) → Basic`, amount: Number(breakdown.pre_hire_nopay_basic || 0) },
       ...(loanBasicPrincipal > 0 ? [{ label: "Loan Installment (Principal) → Basic", amount: loanBasicPrincipal }] : []),
       ...(loanBasicInterest > 0 ? [{ label: "Loan Interest → Basic", amount: loanBasicInterest }] : []),
       ...(salaryAdvanceBasic > 0 ? [{ label: "Salary Advance → Basic", amount: salaryAdvanceBasic }] : []),
@@ -439,7 +443,11 @@ const SalaryProcessPage = () => {
     ].filter((item) => item.amount > 0);
 
     const customDeductionsList = deductions
-      .filter((d) => salaryAdvanceBasic + salaryAdvanceBonus <= 0 || !isAdvanceDeduction(d))
+      .filter((d) => {
+        if (salaryAdvanceBasic + salaryAdvanceBonus <= 0) return true;
+        const n = String(d.name || "").toLowerCase();
+        return !n.includes("salary advance") && n !== "advance" && !n.includes("salary_advance");
+      })
       .map((d) => ({
        label: `${d.name} (${d.category || 'General'})`,
        amount: Number(d.amount || 0)
@@ -453,7 +461,9 @@ const SalaryProcessPage = () => {
       { label: "Half Day Penalty (Late)", amount: Number(breakdown.half_day_deduction || 0) },
       { label: "Early Out No Pay Deduction", amount: Number(breakdown.early_out_nopay_deduction || 0) }, 
       { label: "Loan Interest", amount: loanInterest },
-      { label: "Sports Fund", amount: Number(breakdown.sports_fund_deduction || 0) },
+      ...(hideSportsFund()
+        ? []
+        : [{ label: "Sports Fund", amount: Number(breakdown.sports_fund_deduction || 0) }]),
       { label: "Staff Fund", amount: Number(breakdown.staff_fund_deduction || 0) },
       ...(loanTarget === 'bonus' && loanPrincipal > 0 ? [{ label: "Loan Installment (Principal)", amount: loanPrincipal }] : []),
       ...customDeductionsList 
@@ -470,14 +480,6 @@ const SalaryProcessPage = () => {
         label: "Leave Shortfall NoPay → Monthly Bonus",
         amount: Number(breakdown.leave_shortfall_nopay_bonus_deduction || 0),
       },
-      {
-        label: `Personal Out NoPay (${breakdown.personal_out_nopay_days || 0} days) → Monthly Bonus`,
-        amount: Number(breakdown.personal_out_nopay_deduction || 0),
-      },
-      {
-        label: `Before Joining NoPay (${breakdown.pre_hire_nopay_days || 0} days) → Monthly Bonus`,
-        amount: Number(breakdown.pre_hire_nopay_bonus || 0),
-      },
       { label: "Short Leave Penalty (Late)", amount: Number(breakdown.short_leave_deduction || 0) },
       { label: "Half Day Penalty (Late)", amount: Number(breakdown.half_day_deduction || 0) },
       { label: "Early Out No Pay Deduction", amount: Number(breakdown.early_out_nopay_deduction || 0) }, 
@@ -485,7 +487,9 @@ const SalaryProcessPage = () => {
       { label: "Saturday No-Pay Deduction", amount: Number(breakdown.saturday_nopay_deduction || 0) },
       // --------------------------------------------------------
       ...(loanBonusInterest > 0 ? [{ label: "Loan Interest → Monthly Bonus", amount: loanBonusInterest }] : []),
-      { label: "Sports Fund", amount: Number(breakdown.sports_fund_deduction || 0) },
+      ...(hideSportsFund()
+        ? []
+        : [{ label: "Sports Fund", amount: Number(breakdown.sports_fund_deduction || 0) }]),
       { label: "Staff Fund", amount: Number(breakdown.staff_fund_deduction || 0) },
       ...(loanBonusPrincipal > 0 ? [{ label: "Loan Installment (Principal) → Monthly Bonus", amount: loanBonusPrincipal }] : []),
       ...(salaryAdvanceBonus > 0 ? [{ label: "Salary Advance → Monthly Bonus", amount: salaryAdvanceBonus }] : []),
@@ -725,6 +729,59 @@ const generateSinglePayslipPDF = (doc, emp, payslip, monthName, selectedYear, si
     doc.save(`payslips_${emp.emp_no || emp.employee_no}_${monthName}_${year}.pdf`);
   };
 
+  const handleDownloadBonusSlip = (emp) => {
+    const { bonusPayslip } = buildPayslipGroups(emp);
+    if (!bonusPayslip?.earnings?.length) {
+      notify.info("No Bonus", "This employee has no bonus items for the selected month.");
+      return;
+    }
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const monthObj = months.find((m) => m.value === month);
+    const monthName = monthObj ? monthObj.label : `${month}`;
+    writePayslipPair(doc, [{ emp, payslip: bonusPayslip }], monthName, year);
+    doc.save(`bonus_slip_${emp.emp_no || emp.employee_no || emp.id}_${monthName}_${year}.pdf`);
+  };
+
+  const saveSingleEmployeePdf = (emp, monthName) => {
+    const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+    const { fullPayslip } = buildPayslipGroups(emp);
+    writePayslipPair(doc, [{ emp, payslip: fullPayslip }], monthName, year);
+    const code = String(emp.emp_no || emp.employee_no || emp.id || "emp").replace(/[^\w-]+/g, "_");
+    const safeName = String(emp.full_name || "employee").trim().replace(/[^\w-]+/g, "_").slice(0, 32);
+    doc.save(`salary_slip_${code}_${safeName}_${monthName}_${year}.pdf`);
+  };
+
+  const handleDownloadEmployeeSinglePdf = (emp) => {
+    const monthObj = months.find((m) => m.value === month);
+    const monthName = monthObj ? monthObj.label : `${month}`;
+    saveSingleEmployeePdf(emp, monthName);
+  };
+
+  const handleDownloadAllSlipsOneByOne = async () => {
+    const targetList =
+      selectedEmployees.length > 0
+        ? processedDisplayedData.filter((e) => selectedEmployees.includes(String(e.id)))
+        : processedDisplayedData;
+    if (!targetList.length) {
+      notify.warning("No Employees", "Load or select employees first.");
+      return;
+    }
+    const monthObj = months.find((m) => m.value === month);
+    const monthName = monthObj ? monthObj.label : `${month}`;
+    try {
+      setIsLoading(true);
+      for (const emp of targetList) {
+        saveSingleEmployeePdf(emp, monthName);
+        await new Promise((r) => setTimeout(r, 180));
+      }
+      notify.success("Generated", `${targetList.length} individual salary slip PDF(s) generated one by one.`);
+    } catch {
+      notify.error("PDF Error", "Error generating one-by-one salary slips.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleDownloadAllProcessed = async () => {
     try {
       setIsLoading(true);
@@ -903,6 +960,14 @@ const generateSinglePayslipPDF = (doc, emp, payslip, monthName, selectedYear, si
             >
               <Download size={18} /> Download All Payslips
             </button>
+            <button
+              className="w-full px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
+              onClick={handleDownloadAllSlipsOneByOne}
+              disabled={isLoading || processedDisplayedData.length === 0}
+              title="Generate and download each employee salary slip individually one by one as PDF"
+            >
+              <FileText size={18} /> Generate Slips One by One (PDF)
+            </button>
           </div>
         </div>
       </div>
@@ -1030,6 +1095,8 @@ const generateSinglePayslipPDF = (doc, emp, payslip, monthName, selectedYear, si
               isSelected={selectedEmployees.includes(String(employee.id))}
               onSelect={() => handleSelectEmployee(employee)}
               onDownload={handleDownloadEmployeePayslips}
+              onDownloadBonus={handleDownloadBonusSlip}
+              onDownloadOneByOne={handleDownloadEmployeeSinglePdf}
             />
             </div>
           ))}

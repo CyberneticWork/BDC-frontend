@@ -1,6 +1,6 @@
 import React from "react";
-import { Download } from "lucide-react";
-import { isAdvanceDeduction } from "@utils/salaryAdvance";
+import { Download, FileText, Gift, Printer } from "lucide-react";
+import { isHilburnTenantHost } from "@utils/hilburnHr";
 
 const formatMoney = (value) =>
   Number(value || 0).toLocaleString("en-US", {
@@ -45,7 +45,7 @@ const Subtotal = ({ label, amount, tone = "red" }) => (
   </div>
 );
 
-const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload }) => {
+const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload, onDownloadBonus, onDownloadOneByOne }) => {
   let allowances = [];
   let bonuses = [];
   let deductions = [];
@@ -58,6 +58,7 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
 
   const listedAllowancesTotal = sumAmounts(allowances);
   const listedBonusesTotal = sumAmounts(bonuses);
+  const listedCustomDeductionsTotal = sumAmounts(deductions);
 
   const brAllowance = Number(breakdown.br_allowance || 0);
   const dinnerInList = allowances.some((a) => String(a.category || "").toLowerCase() === "dinner_allowance");
@@ -86,14 +87,6 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
   const lateGraceHint = breakdown.late_grace_enabled
     ? `${breakdown.late_grace_excess_minutes || 0} min over ${breakdown.late_grace_start_time || "07:15"} + ${breakdown.late_grace_grace_minutes ?? 15} min grace (${breakdown.late_grace_late_days || 0} day(s)) → ${breakdown.late_grace_nopay_days || 0} NoPay day(s)`
     : "";
-  const personalOutNoPay = Number(breakdown.personal_out_nopay_deduction || 0);
-  const personalOutDays = Number(breakdown.personal_out_nopay_days || 0);
-  const preHireDays = Number(breakdown.pre_hire_nopay_days || 0);
-  const preHireBasic = Number(breakdown.pre_hire_nopay_basic || 0);
-  const preHireBonus = Number(breakdown.pre_hire_nopay_bonus || 0);
-  const preHireHint = preHireDays > 0
-    ? `${preHireDays} day(s) before joining on ${breakdown.date_of_joining || "-"} × /${breakdown.nopay_working_days || 30}`
-    : "";
   const shortLeaveLate = Number(breakdown.short_leave_deduction || 0);
   const halfDayLate = Number(breakdown.half_day_deduction || 0);
   const epfEmployee = Number(breakdown.epf_employee_deduction || 0);
@@ -103,6 +96,7 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
   const epfEtfFixed = Number(breakdown.epf_etf_fixed_deductions || 0);
   const probationDeduction = Number(breakdown.probation_deduction || 0);
   const stampDuty = Number(breakdown.stamp_duty || breakdown.stamp || 0);
+  const apitTax = Number(breakdown.apit_tax || 0);
   const sportsFund = Number(breakdown.sports_fund_deduction || 0);
   const staffFund = Number(breakdown.staff_fund_deduction || 0);
 
@@ -124,10 +118,6 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
   );
   const salaryAdvanceBasic = Number(breakdown.salary_advance_basic || 0);
   const salaryAdvanceBonus = Number(breakdown.salary_advance_bonus || 0);
-  // Payroll already places advances on the basic or bonus side; don't list the assigned line again.
-  const customDeductions = salaryAdvanceBasic + salaryAdvanceBonus > 0
-    ? deductions.filter((d) => !isAdvanceDeduction(d))
-    : deductions;
 
   const totalLatePenalty =
     shortLeaveLate + halfDayLate + majorLateNoPay + saturdayNoPay + lateGraceBasic + lateGraceBonus;
@@ -135,6 +125,7 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
   // Rebuild total deductions the same way backend does, so UI explains the header total.
   const basicDeductionLines = [
     { label: "EPF Employee (8%)", amount: epfEmployee, hint: "(basic − basic NoPay) × 8%" },
+    ...(apitTax > 0 ? [{ label: "APIT (PAYE Tax)", amount: apitTax, hint: breakdown.apit_slab || "Sri Lanka IRD" }] : []),
     { label: "EPF/ETF Fixed Deductions", amount: epfEtfFixed },
     { label: "Full Day No-Pay (Weekdays)", amount: fullDayNoPay },
     {
@@ -145,9 +136,6 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
         : `(basic + bonus)/${breakdown.nopay_working_days || 30} split`,
     },
     { label: "Probation Leave Deduction", amount: probationDeduction },
-    ...(preHireBasic > 0
-      ? [{ label: "Before Joining NoPay → Basic", amount: preHireBasic, hint: preHireHint }]
-      : []),
     {
       label: "Late >30m NoPay → Basic",
       amount: excessLateBasic,
@@ -190,35 +178,27 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
         ? `${leaveShortfallDays} day(s) × monthly bonus/${breakdown.nopay_working_days || 30}`
         : `(basic + bonus)/${breakdown.nopay_working_days || 30} split`,
     },
-    ...(personalOutNoPay > 0
-      ? [{
-        label: "Personal Out NoPay → Monthly Bonus",
-        amount: personalOutNoPay,
-        hint: `${personalOutDays} day(s) without leave balance × (basic + bonus)/${breakdown.nopay_working_days || 30}`,
-      }]
-      : []),
-    ...(preHireBonus > 0
-      ? [{ label: "Before Joining NoPay → Monthly Bonus", amount: preHireBonus, hint: preHireHint }]
-      : []),
     {
       label: "Total NoPay under Monthly Bonus",
       amount: Number(
         breakdown.bonus_nopay_total
-        ?? (leaveShortfallBonusNoPay + majorLateNoPay + personalOutNoPay + preHireBonus)
+        ?? (leaveShortfallBonusNoPay + majorLateNoPay)
       ),
-      hint: "Leave shortfall + late + personal out + before-joining NoPay (summary only)",
+      hint: "Leave shortfall bonus portion + late deduction NoPay (summary only)",
       infoOnly: true,
     },
     { label: "Short Leave Penalty (Late)", amount: shortLeaveLate },
     { label: "Half Day Penalty (Late)", amount: halfDayLate },
     { label: "Early Out No-Pay", amount: earlyOutNoPay },
     { label: "Saturday No-Pay", amount: saturdayNoPay },
-    ...customDeductions.map((d) => ({
+    ...deductions.map((d) => ({
       label: d.name || "Custom Deduction",
       amount: Number(d.amount) || 0,
       hint: d.category || "General",
     })),
-    { label: "Sports Fund", amount: sportsFund },
+    ...(isHilburnTenantHost()
+      ? []
+      : [{ label: "Sports Fund", amount: sportsFund }]),
     { label: "Staff Fund", amount: staffFund },
     ...(loanBonusInterest > 0
       ? [{ label: "Loan Interest → Monthly Bonus", amount: loanBonusInterest }]
@@ -231,7 +211,6 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
       : []),
   ];
 
-  const listedCustomDeductionsTotal = sumAmounts(customDeductions);
   const basicDeductionsSum = sumAmounts(basicDeductionLines);
   const bonusDeductionsSum = sumAmounts(bonusDeductionLines);
   const reconstructedTotalDeductions = basicDeductionsSum + bonusDeductionsSum + stampDuty;
@@ -313,8 +292,32 @@ const EmployeeSalaryCard = ({ employee, empId, isSelected, onSelect, onDownload 
           </div>
         </div>
 
-        <div className="mt-4 lg:mt-0 flex items-center justify-end">
+        <div className="mt-4 lg:mt-0 flex flex-wrap items-center justify-end gap-2">
+          {onDownloadBonus && totalBonuses > 0 && (
+            <button
+              type="button"
+              onClick={() => onDownloadBonus(employee)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+              title="Print / Download Bonus Slip PDF"
+            >
+              <Printer size={16} strokeWidth={2.2} />
+              <Gift size={14} strokeWidth={2.2} />
+              <span>Bonus Slip</span>
+            </button>
+          )}
+          {onDownloadOneByOne && (
+            <button
+              type="button"
+              onClick={() => onDownloadOneByOne(employee)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold shadow-sm transition-all"
+              title="Generate single salary slip PDF for this employee"
+            >
+              <FileText size={16} strokeWidth={2} />
+              <span>Slip PDF</span>
+            </button>
+          )}
           <button
+            type="button"
             onClick={() => onDownload(employee)}
             className="flex items-center justify-center gap-2 p-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg transition-colors shadow-sm"
             title="Download payslips"

@@ -8,7 +8,7 @@ import {
   updateDeduction,
 } from "@services/DeductionService";
 import { fetchCompanies } from "@services/ApiDataService";
-import { looksLikeSalaryAdvance } from "./EmployeeWiseAllowance";
+import { looksLikeSalaryAdvance } from "../../utils/salaryAdvance";
 import {
   Download,
   Loader2,
@@ -51,8 +51,8 @@ export default function CreateNewDeduction() {
     setLoading(true);
     try {
       const [list, companyList] = await Promise.all([fetchDeductions(), fetchCompanies()]);
-      setRows(Array.isArray(list) ? list : []);
-      setCompanies(companyList || []);
+      setRows(Array.isArray(list) ? list : (Array.isArray(list?.data) ? list.data : []));
+      setCompanies(Array.isArray(companyList) ? companyList : []);
       } catch (err) {
       console.error(err);
       toast.error("Failed to load deductions");
@@ -95,7 +95,12 @@ export default function CreateNewDeduction() {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(emptyForm());
+    const defaultCompanyId =
+      filterCompany || (companies.length === 1 ? String(companies[0].id) : "");
+    setForm({
+      ...emptyForm(),
+      company_id: defaultCompanyId,
+    });
     setErrors({});
     setModalOpen(true);
   };
@@ -121,7 +126,7 @@ export default function CreateNewDeduction() {
     if (!editingId && !form.deduction_code.trim()) next.deduction_code = "Code is required";
     if (!form.deduction_name.trim()) next.deduction_name = "Name is required";
     if (!form.company_id) next.company_id = "Company is required";
-    if (form.amount === "" || Number.isNaN(Number(form.amount)) || Number(form.amount) < 0) {
+    if (form.amount !== "" && (Number.isNaN(Number(form.amount)) || Number(form.amount) < 0)) {
       next.amount = "Valid amount is required";
     }
     setErrors(next);
@@ -137,7 +142,7 @@ export default function CreateNewDeduction() {
       description: form.description || null,
       company_id: Number(form.company_id),
       department_id: form.department_id ? Number(form.department_id) : null,
-      amount: Number(form.amount),
+      amount: form.amount === "" ? 0 : Number(form.amount),
       status: form.status,
     };
     if (looksLikeSalaryAdvance(form.deduction_name, form.deduction_code)) {
@@ -169,7 +174,7 @@ export default function CreateNewDeduction() {
         );
         toast.error("Please fix validation errors");
       } else {
-        toast.error(err.response?.data?.message || "Save failed");
+        toast.error(err.response?.data?.message || err.response?.data?.error || err.message || "Save failed");
       }
     } finally {
       setSaving(false);
@@ -413,7 +418,7 @@ export default function CreateNewDeduction() {
                       ))}
                     </select>
               </Field>
-              <Field label="Department (optional)">
+              <Field label="Department (optional)" error={errors.department_id}>
                     <select
                   value={form.department_id}
                   onChange={(e) => setForm((f) => ({ ...f, department_id: e.target.value }))}
@@ -432,11 +437,11 @@ export default function CreateNewDeduction() {
                     <input
                     type="number"
                     min="0"
-                  step="0.01"
+                  step="any"
+                  placeholder="0.00"
                   value={form.amount}
                   onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                   className="input"
-                    required
                 />
               </Field>
               {looksLikeSalaryAdvance(form.deduction_name, form.deduction_code) && (
@@ -467,7 +472,7 @@ export default function CreateNewDeduction() {
                     </div>
                 </fieldset>
               )}
-              <Field label="Description">
+              <Field label="Description" error={errors.description}>
                   <textarea
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
@@ -475,7 +480,7 @@ export default function CreateNewDeduction() {
                   rows={3}
                 />
               </Field>
-              <Field label="Status">
+              <Field label="Status" error={errors.status}>
                 <select
                   value={form.status}
                   onChange={(e) => setForm((f) => ({ ...f, status: e.target.value }))}

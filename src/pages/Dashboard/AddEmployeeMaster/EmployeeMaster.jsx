@@ -11,36 +11,27 @@ import {
   EmployeeFormProvider,
   useEmployeeForm,
 } from "@contexts/EmployeeFormContext";
-import { useAuth } from "@contexts/AuthContext";
 import employeeService from "@services/EmployeeDataService";
 import { fetchCompanies } from "@services/ApiDataService";
+import { assignAllowance } from "@services/AssignSalaryComponentService";
+import { usesHilburnHrMode } from "@utils/hilburnHr";
+import { useAuth } from "../../../contexts/AuthContext";
 import Swal from "sweetalert2";
 import { Download, Upload } from "lucide-react";
 
 const baseSteps = [
   "personal",
   "address",
-  "compensation",
   "organization",
+  "compensation",
   "documents",
   "confirmation",
 ];
 
 const STEP_LABELS = { previousEmployment: "Previous Employment" };
 
-const packOn = (company, key) => {
-  if (!company) return false;
-  let cfg = company.process_config;
-  if (typeof cfg === "string") {
-    try {
-      cfg = JSON.parse(cfg);
-    } catch {
-      cfg = {};
-    }
-  }
-  const val = cfg?.[key];
-  return !!(val?.enabled ?? val === true);
-};
+const packOn = (company, key) =>
+  !!(company?.process_config?.[key]?.enabled ?? company?.process_config?.[key] === true);
 
 const EmployeeMasterWrapper = () => {
   return (
@@ -51,10 +42,17 @@ const EmployeeMasterWrapper = () => {
 };
 
 const EmployeeMaster = () => {
-  const { user } = useAuth();
   const [activeCategory, setActiveCategory] = useState("personal");
-  const { formData, updateFormData, setFormErrors, setIsSubmitting, clearForm, loadEmployeeData } =
-    useEmployeeForm();
+  const {
+    formData,
+    updateFormData,
+    setFormErrors,
+    setIsSubmitting,
+    clearForm,
+    loadEmployeeData,
+    hilburnHr,
+    setHilburnHr,
+  } = useEmployeeForm();
   const excelInputRef = useRef(null);
   const [importing, setImporting] = useState(false);
   const [companies, setCompanies] = useState([]);
@@ -66,35 +64,27 @@ const EmployeeMaster = () => {
   }, []);
 
   const selectedCompanyId = formData.organization?.company;
-  const selectedCompany = useMemo(() => {
-    if (!companies.length) return null;
-    if (selectedCompanyId) {
-      const match = companies.find((c) => String(c.id) === String(selectedCompanyId));
-      if (match) return match;
-    }
-    if (user?.company_id) {
-      const match = companies.find((c) => Number(c.id) === Number(user.company_id));
-      if (match) return match;
-    }
-    return companies.find((c) => c.portal_active) || companies[0] || null;
-  }, [companies, selectedCompanyId, user?.company_id]);
+  const selectedCompany = companies.find(
+    (c) => selectedCompanyId && String(c.id) === String(selectedCompanyId)
+  );
+  const { user: authUser } = useAuth() || {};
+  const hilburnPackOn = usesHilburnHrMode({
+    company: selectedCompany,
+    user: authUser,
+  });
+  useEffect(() => {
+    setHilburnHr(hilburnPackOn);
+  }, [hilburnPackOn, setHilburnHr]);
 
   useEffect(() => {
-    if (companies.length && !formData.organization?.company) {
-      const preferred =
-        (user?.company_id && companies.find((c) => Number(c.id) === Number(user.company_id))) ||
-        companies.find((c) => c.portal_active) ||
-        companies[0];
-      if (preferred) {
-        updateFormData("organization", {
-          company: String(preferred.id),
-          companyCode: preferred.company_code || "",
-          companyName: preferred.name || "",
-        });
-      }
+    if (!hilburnPackOn) return;
+    if (
+      formData.compensation?.sportsFundPercentage !== "" &&
+      formData.compensation?.sportsFundPercentage != null
+    ) {
+      updateFormData("compensation", { sportsFundPercentage: "" });
     }
-  }, [companies, formData.organization?.company, user?.company_id, updateFormData]);
-
+  }, [hilburnPackOn, formData.compensation?.sportsFundPercentage, updateFormData]);
   const educationPacks = {
     qualifications: packOn(selectedCompany, "qualifications"),
     following: packOn(selectedCompany, "following_qualifications"),
@@ -155,23 +145,41 @@ const EmployeeMaster = () => {
     setImporting(true);
     try {
       const result = await employeeService.importMasterExcel(file);
-      const failed = (result.details || []).filter((row) => row.status === "failed");
+      const detailRows = (result.details || []).filter((row) =>
+        ["failed", "skipped", "updated", "created"].includes(row.status)
+      );
+      const noteworthy = detailRows.filter((row) =>
+        ["failed", "skipped"].includes(row.status)
+      );
+      const preview = (noteworthy.length ? noteworthy : detailRows).slice(0, 40);
       await Swal.fire({
         icon: result.failed ? "warning" : "success",
         title: "Excel import finished",
         html: `<p>${result.message || ""}</p>${
-          failed.length
-            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${failed
-                .map((row) => `${row.name}: ${row.reason}`)
+          preview.length
+            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${preview
+                .map((row) => `${row.status}: ${row.name} — ${row.reason}`)
                 .join("\n")}</pre>`
             : ""
         }`,
       });
     } catch (err) {
+      const data = err.response?.data;
+      const details = Array.isArray(data?.details)
+        ? data.details
+            .filter((row) => row?.status === "failed")
+            .slice(0, 20)
+            .map((row) => `${row.name}: ${row.reason}`)
+            .join("\n")
+        : "";
       Swal.fire({
         icon: "error",
         title: "Import failed",
-        text: err.response?.data?.message || err.message || "Could not import the Excel file.",
+        html: `<p>${data?.message || err.message || "Could not import the Excel file."}</p>${
+          details
+            ? `<pre class="text-left text-xs mt-2 max-h-40 overflow-auto">${details}</pre>`
+            : ""
+        }`,
       });
     } finally {
       setImporting(false);
@@ -190,8 +198,50 @@ const EmployeeMaster = () => {
     }
   };
 
-  const handleSubmit = async (allEmployeeData) => {
+  // Hilburn HR pack: upsert the employee's allowance via /assign/allowances
+  const saveHilburnAllowance = async (employeeId, compensation, companyId) => {
+    const allowanceId = compensation?.allowanceId;
+    const amount = compensation?.allowanceAmount;
+    if (!employeeId || !allowanceId || amount === "" || amount == null) return;
+    const now = new Date();
+    try {
+      await assignAllowance({
+        apply_to: "employee",
+        employee_id: employeeId,
+        company_id: companyId || undefined,
+        allowance_id: Number(allowanceId),
+        value_type: "variable",
+        month: now.getMonth() + 1,
+        year: now.getFullYear(),
+        amount: Number(amount) || 0,
+      });
+    } catch (err) {
+      Swal.fire({
+        icon: "warning",
+        title: "Allowance not saved",
+        text:
+          err.response?.data?.message ||
+          "The employee was saved, but the allowance could not be assigned.",
+      });
+    }
+  };
+
+  const handleSubmit = async (submitted) => {
     setIsSubmitting(true);
+
+    // Hilburn: do not write Sports Fund values
+    let allEmployeeData = submitted;
+    // Always strip Sports Fund on Hilburn (host/API or pack flag).
+    if (hilburnHr || usesHilburnHrMode({ company: selectedCompany, user: authUser })) {
+      const {
+        sportsFundPercentage: _omitSports,
+        ...compensationRest
+      } = submitted.compensation || {};
+      allEmployeeData = {
+        ...submitted,
+        compensation: { ...compensationRest, sportsFundPercentage: "" },
+      };
+    }
 
     try {
       let response;
@@ -200,6 +250,13 @@ const EmployeeMaster = () => {
           allEmployeeData.personal.id,
           allEmployeeData
         );
+        if (hilburnHr) {
+          await saveHilburnAllowance(
+            allEmployeeData.personal.id,
+            allEmployeeData.compensation,
+            allEmployeeData.organization?.company
+          );
+        }
         Swal.fire({
           icon: "success",
           title: "Success!",
@@ -212,6 +269,13 @@ const EmployeeMaster = () => {
         setActiveCategory("personal");
       } else {
         response = await employeeService.submitEmployee(allEmployeeData);
+        if (hilburnHr) {
+          await saveHilburnAllowance(
+            response?.employee_id ?? response?.data?.id,
+            allEmployeeData.compensation,
+            allEmployeeData.organization?.company
+          );
+        }
         Swal.fire({
           icon: "success",
           title: "Success!",
@@ -343,8 +407,6 @@ const EmployeeMaster = () => {
               onNext={goNext}
               onPrevious={goPrevious}
               activeCategory={activeCategory}
-              selectedCompany={selectedCompany}
-              companies={companies}
             />
           )}
           {activeCategory === "organization" && (

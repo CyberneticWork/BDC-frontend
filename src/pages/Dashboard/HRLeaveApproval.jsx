@@ -18,8 +18,10 @@ import {
 import { getAllLeaves, updateLeaveStatus } from "../../services/LeaveMaster";
 import Swal from "sweetalert2";
 import DatePickerInput from "@components/DatePickerInput";
+import { useAuth } from "../../contexts/AuthContext";
 
 const HRLeaveApproval = () => {
+  const { user: authUser } = useAuth() || {};
   // State for filtering and search
   const [searchTerm, setSearchTerm] = useState("");
   const [filterDepartment, setFilterDepartment] = useState("");
@@ -97,6 +99,8 @@ const HRLeaveApproval = () => {
             leave.covering_employee?.full_name ||
             leave.covering_employee?.name_with_initials ||
             "",
+          coveringStatus: leave.covering_status || "",
+          coveringEmpNo: leave.covering_employee?.attendance_employee_no || "",
           department:
             leave.employee?.organization_assignment?.department?.name || "N/A",
           leaveType: displayType, // මෙතනට අලුත් displayType එක දුන්නා
@@ -606,6 +610,14 @@ const HRLeaveApproval = () => {
                         >
                           Leave Type
                         </th>
+                        {(authUser?.company_features?.show_covering_in_approvals || leaveRequests.some((r) => !!r.coveringName)) && (
+                          <th
+                            scope="col"
+                            className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                          >
+                            Covering Person
+                          </th>
+                        )}
                         <th
                           scope="col"
                           className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
@@ -659,6 +671,29 @@ const HRLeaveApproval = () => {
                                 {formatDate(request.endDate)}
                               </div>
                             </td>
+                            {(authUser?.company_features?.show_covering_in_approvals || leaveRequests.some((r) => !!r.coveringName)) && (
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                {request.coveringName ? (
+                                  <div>
+                                    <div className="text-sm font-medium text-gray-900">
+                                      {request.coveringName}
+                                    </div>
+                                    {request.coveringEmpNo && (
+                                      <div className="text-xs text-gray-500 font-mono">
+                                        {request.coveringEmpNo}
+                                      </div>
+                                    )}
+                                    {request.coveringStatus && (
+                                      <div className="text-xs text-teal-700 font-medium">
+                                        {request.coveringStatus}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-gray-400">—</span>
+                                )}
+                              </td>
+                            )}
                             <td className="px-6 py-4 whitespace-nowrap">
                               <div className="text-sm text-gray-900">
                                 {request.duration} {request.duration === 1 ? 'day' : 'days'}
@@ -731,7 +766,7 @@ const HRLeaveApproval = () => {
                       ) : (
                         <tr>
                           <td
-                            colSpan="5"
+                            colSpan={authUser?.company_features?.show_covering_in_approvals || leaveRequests.some((r) => !!r.coveringName) ? 6 : 5}
                             className="px-6 py-10 text-center text-gray-500"
                           >
                             <div className="flex flex-col items-center">
