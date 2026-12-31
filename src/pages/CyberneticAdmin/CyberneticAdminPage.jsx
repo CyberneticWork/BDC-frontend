@@ -19,6 +19,8 @@ import { extractThemeFromImageFile, applyThemeToDocument } from "../../utils/log
 import { googleDriveLogoUrl } from "../../utils/googleDriveLogo";
 import { isFirebaseConfigured, uploadToFirebase } from "../../services/firebaseStorage";
 import { useBranding } from "../../contexts/BrandingContext";
+import ZktecoDevicePanel from "../../components/ZktecoDevicePanel";
+import zktecoService from "../../services/zktecoService";
 
 const PROCESS_OPTIONS = [
   {
@@ -74,11 +76,6 @@ const FUTURE_CONFIGS = [
     label: "Holiday calendar pack",
     summary: "Public holidays and OT holiday mapping for this company.",
   },
-  {
-    key: "biometric_map",
-    label: "Biometric device map",
-    summary: "Bind Hikvision / fingerprint clocks to this tenant.",
-  },
 ];
 
 const emptyForm = {
@@ -131,6 +128,9 @@ const emptyForm = {
   following_qualifications: false,
   previous_employment: false,
   hr_company_create: false,
+  biometric_map: false,
+  biometric_zkteco_ids: [],
+  biometric_hikvision_ids: [],
   medical_annual_quota: 0,
   punch_enabled: false,
   punch_scope: "company",
@@ -157,6 +157,7 @@ export default function CyberneticAdminPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [sessionInfo, setSessionInfo] = useState(null);
+  const [biometricCatalog, setBiometricCatalog] = useState({ zkteco: [], hikvision: [] });
 
   useEffect(() => {
     document.title = "Cybernetic Control Plane";
@@ -189,9 +190,19 @@ export default function CyberneticAdminPage() {
     };
   }, []);
 
+  const loadBiometricCatalog = async () => {
+    try {
+      const cat = await zktecoService.listBiometricCatalog();
+      setBiometricCatalog(cat);
+    } catch {
+      setBiometricCatalog({ zkteco: [], hikvision: [] });
+    }
+  };
+
   useEffect(() => {
     if (!authed) return;
     refresh();
+    loadBiometricCatalog();
   }, [authed]);
 
   const refresh = async () => {
@@ -312,6 +323,9 @@ export default function CyberneticAdminPage() {
       following_qualifications: packOn(company, "following_qualifications"),
       previous_employment: packOn(company, "previous_employment"),
       hr_company_create: packOn(company, "hr_company_create"),
+      biometric_map: packOn(company, "biometric_map"),
+      biometric_zkteco_ids: (company.process_config?.biometric_map?.zkteco_device_ids || []).map(Number),
+      biometric_hikvision_ids: (company.process_config?.biometric_map?.hikvision_device_ids || []).map(Number),
       medical_annual_quota: company.process_config?.medical_claims?.annual_quota || 0,
       salary_advance_percent: company.process_config?.salary_advance?.percent || 50,
       salary_advance_hr_deduct_from:
@@ -384,6 +398,11 @@ export default function CyberneticAdminPage() {
           following_qualifications: { enabled: !!form.following_qualifications },
           previous_employment: { enabled: !!form.previous_employment },
           hr_company_create: { enabled: !!form.hr_company_create },
+          biometric_map: {
+            enabled: !!form.biometric_map,
+            zkteco_device_ids: (form.biometric_zkteco_ids || []).map(Number).filter(Boolean),
+            hikvision_device_ids: (form.biometric_hikvision_ids || []).map(Number).filter(Boolean),
+          },
           late_grace_nopay: {
             enabled: !!form.late_grace_nopay,
             start_time: form.late_grace_start_time || "07:15",
@@ -1286,6 +1305,58 @@ export default function CyberneticAdminPage() {
                 </span>
               </span>
             </label>
+            <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={!!form.biometric_map}
+                onChange={(e) => setForm({ ...form, biometric_map: e.target.checked })}
+              />
+              <span>
+                <span className="font-semibold text-slate-900">Biometric device map (LiveU / ZKTeco / Hikvision)</span>
+                <span className="block text-xs text-slate-600 mt-0.5">
+                  Restrict and map ZKTeco LiveU / ADMS and Hikvision clocks shown on this company&apos;s Time Card.
+                </span>
+              </span>
+            </label>
+            {!!form.biometric_map && (
+              <div className="rounded-lg border border-teal-200 bg-teal-50/40 p-3 space-y-2">
+                <p className="text-xs font-semibold text-slate-700">Assigned ZKTeco / LiveU clocks</p>
+                <div className="max-h-36 overflow-auto space-y-1 rounded border bg-white p-2">
+                  {(biometricCatalog.zkteco || []).length === 0 && (
+                    <p className="text-xs text-slate-500">No ZKTeco / LiveU devices registered yet.</p>
+                  )}
+                  {(biometricCatalog.zkteco || []).map((d) => {
+                    const checked = (form.biometric_zkteco_ids || []).map(Number).includes(Number(d.id));
+                    return (
+                      <label key={`zk-${d.id}`} className="flex items-start gap-2 text-xs cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="mt-0.5"
+                          checked={checked}
+                          onChange={(e) => {
+                            const id = Number(d.id);
+                            const cur = (form.biometric_zkteco_ids || []).map(Number);
+                            setForm({
+                              ...form,
+                              biometric_zkteco_ids: e.target.checked ? [...new Set([...cur, id])] : cur.filter((x) => x !== id),
+                            });
+                          }}
+                        />
+                        <span>
+                          <span className="font-medium text-slate-800">{d.name}</span>
+                          <span className="block text-slate-500">
+                            {d.connection_mode === "liveu" ? "LiveU" : "ADMS"} · SN {d.serial_number}
+                            {d.location_name ? ` · ${d.location_name}` : ""}
+                            {d.company_name ? ` · ${d.company_name}` : ""}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="pt-1">
               <p className="text-[11px] uppercase tracking-wide text-slate-500 mb-2">Coming soon</p>
               <div className="space-y-2">
@@ -1550,6 +1621,14 @@ export default function CyberneticAdminPage() {
           </button>
         </form>
       </main>
+      <div className="mx-auto max-w-7xl px-6 pb-10">
+        <ZktecoDevicePanel
+          companies={companies}
+          adminMode
+          defaultExpanded
+          onChanged={loadBiometricCatalog}
+        />
+      </div>
     </div>
   );
 }
